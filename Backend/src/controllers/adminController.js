@@ -467,6 +467,7 @@ export const getAdminUserOverview = async (req, res, next) => {
             userId: user._id,
             name: user.name,
             email: user.email,
+            isKycVerified: user.kycStatus === 'APPROVED',
             country: isValidCountryCode(user.country) ? user.country : null,
             joinedAt: user.createdAt || null,
             totalDeposited: totals.totalDeposited || 0,

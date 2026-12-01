@@ -283,6 +283,7 @@ const AdminDashboard = () => {
     onSuccess: (data) => {
       showToast(data.message || 'KYC decision recorded!');
       queryClient.invalidateQueries({ queryKey: ['adminPendingKycs'] });
+      queryClient.invalidateQueries({ queryKey: ['adminUserOverview'] });
       setRejectModalOpen(false);
       setSelectedKycUser(null);
       setRejectionReason('');
@@ -1283,7 +1284,14 @@ const AdminDashboard = () => {
                       overviewUsers.map((u) => (
                         <tr key={u.userId} className="hover:bg-slate-900/40">
                           <td className="py-3 px-3">
-                            <div className="font-bold text-white">{u.name}</div>
+                            <div className="flex items-center gap-1.5 font-bold text-white">
+                              <span>{u.name}</span>
+                              {u.isKycVerified === true && (
+                                <span role="img" aria-label="KYC verified" title="KYC verified">
+                                  <CheckCircle className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[11px] text-slate-400">{u.email}</div>
                             <div className="mt-1 text-[10px] text-slate-500">Joined {formatDate(u.joinedAt)}</div>
                           </td>

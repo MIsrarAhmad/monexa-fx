@@ -42,7 +42,7 @@ test('overview returns page-scoped financial totals and no sensitive user or wal
 
   const data = await invoke(getAdminUserOverview, { page: '2', search: 'Jane.*', status: 'BELOW_THRESHOLD' });
   assert.deepEqual(data.users, [{
-    userId: id, name: 'Jane', email: 'jane@example.com', country: 'GB',
+    userId: id, name: 'Jane', email: 'jane@example.com', isKycVerified: true, country: 'GB',
     joinedAt: new Date('2024-01-01'), totalDeposited: 500, totalWithdrawn: 120,
     depositCounts: { pending: 1, approved: 0, completed: 2, rejected: 0 },
     withdrawalCounts: { pending: 0, approved: 0, completed: 1, rejected: 2 },
@@ -277,6 +277,22 @@ test('requestable gross mirrors KYC, profit target, first grace period and pendi
   ]);
   assert.ok(data.users.every((user) => user.walletTotal === 115));
   assert.ok(data.users.every((user) => !('kycStatus' in user) && !('firstDepositAt' in user)));
+  assert.deepEqual(data.users.map((user) => user.isKycVerified), variants.map((variant) => variant.kycStatus !== 'PENDING'));
+});
+
+test('overview marks only approved KYC as verified', async (t) => {
+  const statuses = ['APPROVED', 'PENDING', 'REJECTED', 'UNVERIFIED', undefined];
+  t.mock.method(User, 'aggregate', async () => [{
+    count: [{ total: statuses.length }],
+    users: statuses.map((kycStatus) => ({
+      _id: new mongoose.Types.ObjectId(), name: 'User', email: 'user@example.com',
+      mainBalance: 0, profitBalance: 0, referralBalance: 0, status: 'UNINVESTED',
+      hasWallet: true, kycStatus,
+    })),
+  }]);
+  t.mock.method(Transaction, 'aggregate', async () => []);
+  const data = await invoke(getAdminUserOverview);
+  assert.deepEqual(data.users.map((user) => user.isKycVerified), [true, false, false, false, false]);
 });
 
 test('empty overview returns pagination without querying transaction totals', async (t) => {
