@@ -88,6 +88,11 @@ const AdminDashboard = () => {
   const [userPage, setUserPage] = useState(1);
   const [selectedDeleteUser, setSelectedDeleteUser] = useState(null);
   const [deleteConfirmationEmail, setDeleteConfirmationEmail] = useState('');
+  const [deductionUser, setDeductionUser] = useState(null);
+  const [deductionAmount, setDeductionAmount] = useState('');
+  const [deductionReason, setDeductionReason] = useState('');
+  const [deductionEmail, setDeductionEmail] = useState('');
+  const [deductionAttempt, setDeductionAttempt] = useState(null);
   const [ledgerSearchQuery, setLedgerSearchQuery] = useState('');
   const [selectedLedgerUserId, setSelectedLedgerUserId] = useState('');
   const [ledgerPage, setLedgerPage] = useState(1);
@@ -313,6 +318,42 @@ const AdminDashboard = () => {
       showToast(err.response?.data?.error || 'Failed to permanently delete the user.');
     },
   });
+
+  const deductionMutation = useMutation({
+    mutationFn: async (attempt) => {
+      const res = await axiosInstance.post(`/admin/users/${attempt.userId}/investment-deduction`, attempt);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      for (const key of ['adminStats', 'adminUserOverview', 'adminFinancialLedgerUsers', 'adminFinancialLedgerUser', 'adminReferralRankings']) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      showToast(data.message);
+      setDeductionUser(null);
+      setDeductionAttempt(null);
+    },
+    onError: (error) => {
+      if (error.response && error.response.status >= 400 && error.response.status < 500) {
+        setDeductionAttempt(null);
+        showToast(error.response.data?.error || 'Deduction was rejected.');
+      } else {
+        showToast('Result unknown. Retry this same request or check history before starting another.');
+      }
+    },
+  });
+
+  const submitDeduction = (event) => {
+    event.preventDefault();
+    if (deductionAttempt) {
+      deductionMutation.mutate(deductionAttempt);
+      return;
+    }
+    if (!window.confirm(`Deduct $${deductionAmount} USDT from ${deductionUser.email}'s investment? This changes real funds.`)) return;
+    const requestId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const attempt = { userId: deductionUser.userId, requestId, amount: deductionAmount, reason: deductionReason.trim() };
+    setDeductionAttempt(attempt);
+    deductionMutation.mutate(attempt);
+  };
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -654,6 +695,7 @@ const AdminDashboard = () => {
                               <option value="">All transactions</option>
                               <option value="DEPOSIT">Deposits</option>
                               <option value="WITHDRAWAL_REQUEST">Withdrawal requests</option>
+                              <option value="ADMIN_INVESTMENT_DEDUCTION">Admin investment deductions</option>
                               <option value="DAILY_YIELD">Investment profit</option>
                               <option value="REFERRAL_DIRECT_BONUS">Direct referral bonuses</option>
                               <option value="REFERRAL_DAILY_PASSIVE">Daily referral rewards</option>
@@ -692,6 +734,11 @@ const AdminDashboard = () => {
                                       {transaction.description || transaction.paymentMethod || '—'}
                                       {transaction.depositCorrectionReason && <div className="mt-1 text-amber-300">Correction: {transaction.depositCorrectionReason}</div>}
                                       {transaction.depositCorrectedAt && <div className="mt-1 text-[10px] text-slate-500">Reviewed {new Date(transaction.depositCorrectedAt).toLocaleString()} · {transaction.depositCorrectedBy?.name || 'Admin unavailable'}</div>}
+                                      {transaction.type === 'ADMIN_INVESTMENT_DEDUCTION' && (
+                                        <div className="mt-1 text-amber-300">
+                                          Reason: {transaction.deductionReason} · By {transaction.deductionBy?.name || 'Admin unavailable'} · Investment {formatUsdt(transaction.deductionBalanceBefore)} → {formatUsdt(transaction.deductionBalanceAfter)}
+                                        </div>
+                                      )}
                                     </td>
                                   </tr>
                                 ))}
@@ -1340,6 +1387,20 @@ const AdminDashboard = () => {
                             <button
                               type="button"
                               onClick={() => {
+                                setDeductionUser(u);
+                                setDeductionAmount('');
+                                setDeductionReason('');
+                                setDeductionEmail('');
+                                setDeductionAttempt(null);
+                              }}
+                              className="mb-2 ml-1 inline-flex items-center gap-1.5 rounded-lg border border-amber-700 px-2.5 py-1.5 text-amber-300 hover:bg-amber-950/60"
+                              aria-label={`Deduct investment from ${u.email}`}
+                            >
+                              Deduct investment
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
                                 setSelectedDeleteUser(u);
                                 setDeleteConfirmationEmail('');
                               }}
@@ -1551,6 +1612,36 @@ const AdminDashboard = () => {
       </div>
 
       {/* KYC Rejection Reason Modal */}
+      {deductionUser && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+          <form onSubmit={submitDeduction} role="dialog" aria-modal="true" aria-labelledby="deduction-title" className="w-full max-w-lg space-y-4 rounded-2xl border border-amber-800/70 bg-[#0a101d] p-6">
+            <h4 id="deduction-title" className="flex items-center gap-2 text-base font-bold text-white">
+              <AlertCircle className="h-5 w-5 text-amber-400" /> Deduct investment
+            </h4>
+            <p className="break-all text-sm font-semibold text-amber-300">{deductionUser.name} · {deductionUser.email}</p>
+            <p className="text-xs leading-relaxed text-slate-300">
+              Displayed investment: {formatUsdt(deductionUser.mainBalance)}. Profit and referral balances will not be deducted. Below $300, profit pauses. The current balance is checked again on submission. The reason is recorded and visible in transaction data.
+            </p>
+            {deductionAttempt && <p role="alert" className="text-xs text-amber-300">Result is unknown. Retry the same request; before closing or refreshing, check transaction history to avoid a duplicate deduction.</p>}
+            <label className="block text-xs text-slate-400" htmlFor="deduction-amount">Amount in USDT</label>
+            <input id="deduction-amount" type="number" min="0.01" step="0.01" required disabled={Boolean(deductionAttempt)} value={deductionAmount} onChange={(event) => setDeductionAmount(event.target.value)} className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white disabled:opacity-60" />
+            <label className="block text-xs text-slate-400" htmlFor="deduction-reason">Reason (10–300 characters)</label>
+            <textarea id="deduction-reason" minLength={10} maxLength={300} required disabled={Boolean(deductionAttempt)} value={deductionReason} onChange={(event) => setDeductionReason(event.target.value)} className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white disabled:opacity-60" />
+            <label className="block text-xs text-slate-400" htmlFor="deduction-email">Type the user's email to confirm</label>
+            <input id="deduction-email" type="email" required autoComplete="off" disabled={Boolean(deductionAttempt)} value={deductionEmail} onChange={(event) => setDeductionEmail(event.target.value)} className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white disabled:opacity-60" />
+            <div className="flex justify-end gap-3">
+              <button type="button" disabled={deductionMutation.isPending} onClick={() => {
+                if (deductionAttempt && !window.confirm('The result is unknown. Check transaction history before starting another deduction. Close anyway?')) return;
+                setDeductionUser(null);
+                setDeductionAttempt(null);
+              }} className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-300 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={deductionMutation.isPending || deductionEmail.trim().toLowerCase() !== deductionUser.email.toLowerCase()} className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50">
+                {deductionMutation.isPending ? 'Processing...' : deductionAttempt ? 'Retry same request' : 'Confirm deduction'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {rejectModalOpen && selectedKycUser && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="bg-[#0a101d] border border-rose-900/60 rounded-2xl p-6 max-w-md w-full space-y-4">

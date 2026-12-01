@@ -1,5 +1,5 @@
 // Frontend/src/pages/TransactionsPage.jsx
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Download, Filter, Search, ArrowUpRight, ArrowDownLeft, TrendingUp, DownloadCloud } from 'lucide-react';
 import axiosInstance from '../api/axiosInstance';
@@ -100,10 +100,9 @@ const TransactionsPage = () => {
               />
             </div>
 
-            {/* Filter types updated: Only ALL, DEPOSIT, and WITHDRAWAL_REQUEST */}
             <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
               <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-              {['ALL', 'DEPOSIT', 'WITHDRAWAL_REQUEST'].map((type) => (
+              {['ALL', 'DEPOSIT', 'WITHDRAWAL_REQUEST', 'ADMIN_INVESTMENT_DEDUCTION'].map((type) => (
                 <button
                   key={type}
                   onClick={() => setFilterType(type)}
@@ -155,8 +154,10 @@ const TransactionsPage = () => {
                         <td className="py-3 px-3 font-semibold text-white flex items-center gap-2">
                           {tx.type === 'DEPOSIT' && <ArrowDownLeft className="w-4 h-4 text-emerald-400" />}
                           {tx.type === 'WITHDRAWAL_REQUEST' && <ArrowUpRight className="w-4 h-4 text-amber-400" />}
+                          {tx.type === 'ADMIN_INVESTMENT_DEDUCTION' && <ArrowUpRight className="w-4 h-4 text-rose-400" />}
                           {tx.type === 'YIELD' && <TrendingUp className="w-4 h-4 text-cyan-400" />}
                           <span>{tx.type.replace(/_/g, ' ')}</span>
+                          {tx.type === 'ADMIN_INVESTMENT_DEDUCTION' && <span className="text-slate-400">— {tx.deductionReason}</span>}
                         </td>
                         <td className="py-3 px-3 font-bold text-slate-200">
                           ${(tx.amount || 0).toFixed(2)} USDT
