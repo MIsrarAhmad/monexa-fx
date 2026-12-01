@@ -18,6 +18,7 @@ import {
   getAdminReferralRankings,
   createAnnouncement,
   reviewLegacyWithdrawalUnlock,
+  deductUserInvestment,
 } from '../controllers/adminController.js';
 
 const router = express.Router();
@@ -37,6 +38,7 @@ router.get('/referral-rankings', getAdminReferralRankings);
 router.post('/announcements', createAnnouncement);
 router.delete('/users/:userId', permanentlyDeleteUser);
 router.post('/users/:userId/withdrawal-unlock', reviewLegacyWithdrawalUnlock);
+router.post('/users/:userId/investment-deduction', deductUserInvestment);
 router.get('/withdrawals/pending', getPendingWithdrawals);
 router.put('/withdrawals/:id/action', processWithdrawalAction);
 

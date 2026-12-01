@@ -22,6 +22,7 @@ const notificationSchema = new mongoose.Schema(
         'YIELD_PAUSED',
         'WITHDRAWAL_UNLOCKED',
         'ANNOUNCEMENT',
+        'INVESTMENT_DEDUCTION',
       ],
       required: true,
     },

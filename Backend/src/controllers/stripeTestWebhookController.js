@@ -48,7 +48,7 @@ export const handleStripeTestWebhook = async (req, res) => {
         // 3. Update Wallet mainBalance (Read by Dashboard UI)
         await Wallet.findOneAndUpdate(
           { user: transaction.user },
-          { $inc: { mainBalance: transaction.amount } },
+          { $inc: { mainBalance: transaction.amount, __v: 1 } },
           { upsert: true, new: true }
         );
         await notifyUser({

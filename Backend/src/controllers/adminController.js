@@ -14,8 +14,31 @@ import { sendResolutionTransactionEmail } from '../utils/transactionEmail.js';
 import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { DepositResolutionError, resolveDeposit } from '../services/depositResolution.js';
 import { getMonthlyProfitForecast, getMonthlyPassiveReferralForecast } from '../utils/yieldRules.js';
+import { deductInvestment, InvestmentDeductionError } from '../services/investmentDeduction.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+export const deductUserInvestment = async (req, res, next) => {
+  try {
+    const result = await deductInvestment({
+      userId: req.params.userId, adminId: req.user._id,
+      requestId: req.body?.requestId, amount: req.body?.amount, reason: req.body?.reason,
+    });
+    return res.status(200).json({
+      success: true,
+      message: result.alreadyProcessed ? 'This deduction was already recorded.' : 'Investment deduction recorded.',
+      data: result.transaction,
+    });
+  } catch (error) {
+    if (error instanceof InvestmentDeductionError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
+    if (error instanceof mongoose.Error.VersionError) {
+      return res.status(409).json({ success: false, error: 'The wallet changed during this deduction. Refresh the balance and try again.' });
+    }
+    next(error);
+  }
+};
 
 // @route POST /api/admin/users/:userId/withdrawal-unlock
 // @access Private/Admin
@@ -579,7 +602,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const pageSize = 100;
     const type = typeof req.query.type === 'string' ? req.query.type : '';
-    if (type && !['DEPOSIT', 'WITHDRAWAL_REQUEST', 'DAILY_YIELD', 'REFERRAL_DIRECT_BONUS', 'REFERRAL_DAILY_PASSIVE'].includes(type)) {
+    if (type && !['DEPOSIT', 'WITHDRAWAL_REQUEST', 'DAILY_YIELD', 'REFERRAL_DIRECT_BONUS', 'REFERRAL_DAILY_PASSIVE', 'ADMIN_INVESTMENT_DEDUCTION'].includes(type)) {
       return res.status(400).json({ success: false, error: 'Invalid transaction type.' });
     }
     const transactionFilter = { user: user._id, ...(type ? { type } : {}) };
@@ -593,8 +616,8 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
       getUserFinancialTotals([user._id], currentMonthStart, now),
       Transaction.countDocuments(transactionFilter),
       Transaction.find(transactionFilter)
-        .select('type amount originalSubmittedAmount depositCorrectionReason depositCorrectedAt depositCorrectedBy netAmount feeDeducted status description txHash paymentMethod createdAt')
-        .populate('depositCorrectedBy', 'name email')
+        .select('type amount originalSubmittedAmount depositCorrectionReason depositCorrectedAt depositCorrectedBy deductionBy deductionReason deductionBalanceBefore deductionBalanceAfter netAmount feeDeducted status description txHash paymentMethod createdAt')
+        .populate('depositCorrectedBy deductionBy', 'name email')
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * pageSize)
         .limit(pageSize)

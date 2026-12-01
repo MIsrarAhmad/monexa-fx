@@ -101,6 +101,20 @@ status. KYC, available balance, and the 20% fee still apply.
 If a request reserves principal below $300, yield pauses and an in-app
 notification explains the shortfall; rejection restores reserved funds.
 
+Admins can deduct investment using `POST /api/admin/users/:userId/investment-deduction`.
+Supply a unique 24-hex `requestId`, a positive `amount` with at most two
+decimal places, and a `reason` of 10–300 characters. Reusing the same request
+ID with identical details returns the existing result; different details are
+rejected. The deduction cannot exceed current principal and does not debit
+profit or referral balances. The transaction records the admin, reason and
+balances before and after; the reason is visible to the user. An in-app
+notification, transaction and wallet update commit together in a MongoDB
+transaction. Push delivery is best-effort. If principal falls below $300,
+profit pauses and its next schedule is cleared. Wallet writes use optimistic
+concurrency so stale saves fail instead of overwriting newer changes. A
+replica set or sharded cluster is required. After an uncertain response,
+retry the same request ID or check history before creating a new request.
+
 Login, `GET /api/auth/me`, and `PUT /api/user/profile`
 responses include `country`. It is `null` for existing users without one.
 The new fields are required for registration but remain optional in stored

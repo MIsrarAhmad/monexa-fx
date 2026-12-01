@@ -19,6 +19,7 @@ const transactionSchema = new mongoose.Schema(
         'WITHDRAWAL_APPROVED',
         'WITHDRAWAL_REJECTED',
         'PLATFORM_FEE',
+        'ADMIN_INVESTMENT_DEDUCTION',
       ],
       required: true,
     },
@@ -38,6 +39,10 @@ const transactionSchema = new mongoose.Schema(
     depositCorrectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     depositCorrectedAt: Date,
     depositCorrectionReason: { type: String, maxlength: 300 },
+    deductionBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    deductionReason: { type: String, maxlength: 300 },
+    deductionBalanceBefore: Number,
+    deductionBalanceAfter: Number,
     netAmount: {
       type: Number,
       default: 0, // Amount received after deducting 20% platform fee on withdrawals

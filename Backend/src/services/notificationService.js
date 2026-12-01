@@ -53,6 +53,12 @@ const sendPushNotification = async (userId, notification) => {
   }));
 };
 
+export const deliverNotificationPush = (userId, notification) => {
+  sendPushNotification(userId, notification).catch((error) => {
+    console.error(`Push delivery could not be started for notification ${notification._id}:`, error.message);
+  });
+};
+
 export const notifyUser = async ({ userId, type, title, message, url = '/dashboard-home' }) => {
   try {
     const notification = await Notification.create({
@@ -62,9 +68,7 @@ export const notifyUser = async ({ userId, type, title, message, url = '/dashboa
       message,
       url,
     });
-    sendPushNotification(userId, notification).catch((error) => {
-      console.error(`Push delivery could not be started for notification ${notification._id}:`, error.message);
-    });
+    deliverNotificationPush(userId, notification);
     return notification;
   } catch (error) {
     console.error(`Could not create or deliver ${type} notification for user ${userId}:`, error.message);
