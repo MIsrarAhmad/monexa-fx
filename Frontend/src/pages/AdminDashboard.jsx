@@ -85,6 +85,7 @@ const AdminDashboard = () => {
   // User Directory Search & Filter States
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('ALL');
+  const [userCountryFilter, setUserCountryFilter] = useState('');
   const [userPage, setUserPage] = useState(1);
   const [selectedDeleteUser, setSelectedDeleteUser] = useState(null);
   const [deleteConfirmationEmail, setDeleteConfirmationEmail] = useState('');
@@ -121,10 +122,10 @@ const AdminDashboard = () => {
   });
 
   const { data: userOverview, isLoading: loadingUserOverview, isError: userOverviewError } = useQuery({
-    queryKey: ['adminUserOverview', userSearchQuery, userStatusFilter, userPage],
+    queryKey: ['adminUserOverview', userSearchQuery, userStatusFilter, userCountryFilter, userPage],
     queryFn: async () => {
       const res = await axiosInstance.get('/admin/user-overview', {
-        params: { search: userSearchQuery, status: userStatusFilter, page: userPage },
+        params: { search: userSearchQuery, status: userStatusFilter, page: userPage, ...(userCountryFilter ? { country: userCountryFilter } : {}) },
       });
       return res.data.data;
     },
@@ -562,16 +563,29 @@ const AdminDashboard = () => {
               <section className="neon-card p-4 sm:p-6 rounded-2xl border border-slate-800">
                 <div className="mb-4">
                   <h3 className="text-base font-bold text-white">Users by country</h3>
-                  <p className="mt-1 text-xs text-slate-400">Registered clients, including accounts without a valid country.</p>
+                  <p className="mt-1 text-xs text-slate-400">Select a registered country to view its users. This is not their current location.</p>
                 </div>
                 {loadingCountries ? <p className="text-sm text-slate-400">Loading countries...</p>
                   : countryCountsError ? <p role="alert" className="text-sm text-rose-400">Could not load country counts.</p>
                     : !countryCounts?.length ? <p className="text-sm text-slate-400">No registered clients yet.</p>
                       : <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {countryCounts.map(({ country, count }) => (
-                          <li key={country || 'unknown'} className="flex items-center justify-between gap-3 rounded-xl border border-slate-700/60 bg-slate-900/50 px-4 py-3 text-sm">
-                            <span className="min-w-0 truncate text-slate-300">{countryName(country)}{country && <span className="ml-2 text-xs text-slate-500">{country}</span>}</span>
-                            <span className="font-bold tabular-nums text-cyan-300">{count}</span>
+                          <li key={country || 'unknown'}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUserCountryFilter(country || 'UNKNOWN');
+                                setUserSearchQuery('');
+                                setUserStatusFilter('ALL');
+                                setUserPage(1);
+                                setActiveTab('users');
+                              }}
+                              aria-label={`View ${countryName(country)} users (${count})`}
+                              className="group flex w-full items-center justify-between gap-3 rounded-xl border border-slate-700/60 bg-slate-900/50 px-4 py-3 text-left text-sm transition hover:border-cyan-600 hover:bg-cyan-950/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+                            >
+                              <span className="min-w-0 truncate text-slate-300 group-hover:text-white">{countryName(country)}{country && <span className="ml-2 text-xs text-slate-500">{country}</span>}</span>
+                              <span className="flex shrink-0 items-center gap-2 font-bold tabular-nums text-cyan-300">{count}<ArrowUpRight className="h-4 w-4" aria-hidden="true" /></span>
+                            </button>
                           </li>
                         ))}
                       </ul>}
@@ -1291,6 +1305,12 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
+              {userCountryFilter && (
+                <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-800/60 bg-cyan-950/20 px-4 py-3 text-xs">
+                  <span className="text-slate-300">Registered country: <strong className="text-cyan-300">{countryName(userCountryFilter === 'UNKNOWN' ? null : userCountryFilter)}</strong></span>
+                  <button type="button" onClick={() => { setUserCountryFilter(''); setUserPage(1); }} className="font-semibold text-cyan-300 underline underline-offset-2 hover:text-white">Show all countries</button>
+                </div>
+              )}
               <p className="mb-4 text-xs leading-relaxed text-slate-400">
                 Amounts are completed totals; counts distinguish completed, pending and rejected requests. Wallet total is principal + profit + referral after pending reservations. Requestable gross is an estimate before the 20% fee. After an eligible withdrawal of at least $50 is approved with the $50 profit target met, that target no longer applies. Email verification for new accounts, approved KYC and a valid TRC20 address remain required. Balances and eligibility may change. The $300 shortfall uses current principal, not lifetime deposits.
               </p>
