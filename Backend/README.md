@@ -47,6 +47,11 @@ request number includes all earlier requests of that type, regardless of their
 current status; it is context, not a reason given by the user. Deposit
 principal at submission is recorded for new manual requests only.
 
+Admin `GET /api/admin/user-overview` accepts an optional `country` filter using
+an ISO country code, or `UNKNOWN` for missing or invalid country values. It
+combines with search and status filters before pagination. The country is the
+user's recorded registration country, not a current location.
+
 The admin user overview includes monthly daily-yield reporting in UTC. The
 current month's credited amount comes from recorded daily-yield transactions;
 the month-end and next three calendar months are estimates using the current

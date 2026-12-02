@@ -8,7 +8,7 @@ import User from '../models/User.js';
 import SystemSettings from '../models/SystemSettings.js';
 import { MINIMUM_INITIAL_DEPOSIT, WITHDRAWAL_FEE_PERCENTAGE, WITHDRAWAL_LOCK_PROFIT_TARGET } from '../config/constants.js';
 import { generateRefCode } from '../utils/generateRefCode.js';
-import { isValidCountryCode } from '../utils/countries.js';
+import { COUNTRY_CODES, isValidCountryCode } from '../utils/countries.js';
 import { notifyUser, publishAnnouncement } from '../services/notificationService.js';
 import { sendResolutionTransactionEmail } from '../utils/transactionEmail.js';
 import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
@@ -428,7 +428,16 @@ export const getAdminUserOverview = async (req, res, next) => {
     const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const statuses = ['ACTIVE_QUALIFIED', 'BELOW_THRESHOLD', 'UNINVESTED'];
     const status = statuses.includes(req.query.status) ? req.query.status : null;
+    const country = req.query.country;
+    if (country !== undefined && country !== 'UNKNOWN' && !isValidCountryCode(country)) {
+      return res.status(400).json({ success: false, error: 'Invalid country filter.' });
+    }
     const match = { role: 'user' };
+    if (country === 'UNKNOWN') {
+      match.$expr = { $not: [{ $in: [{ $ifNull: ['$country', null] }, COUNTRY_CODES] }] };
+    } else if (country) {
+      match.country = country;
+    }
     if (search) {
       match.$or = [
         { name: { $regex: escapedSearch, $options: 'i' } },

@@ -333,6 +333,30 @@ test('country counts include legacy missing and invalid values as unknown', asyn
   assert.deepEqual(aggregate.mock.calls[0].arguments[0][0], { $match: { role: 'user' } });
 });
 
+test('overview combines country, search and status filters before pagination', async (t) => {
+  const aggregate = t.mock.method(User, 'aggregate', async () => [{ count: [], users: [] }]);
+  await invoke(getAdminUserOverview, { country: 'PK', search: 'Jane', status: 'UNINVESTED', page: '2' });
+  let pipeline = aggregate.mock.calls[0].arguments[0];
+  assert.equal(pipeline[0].$match.country, 'PK');
+  assert.equal(pipeline[0].$match.$or[0].name.$regex, 'Jane');
+  assert.ok(pipeline.some((stage) => stage.$match?.status === 'UNINVESTED'));
+  assert.deepEqual(pipeline.find((stage) => stage.$facet).$facet.users.slice(0, 2), [{ $skip: 25 }, { $limit: 25 }]);
+
+  await invoke(getAdminUserOverview, { country: 'UNKNOWN' });
+  pipeline = aggregate.mock.calls[1].arguments[0];
+  const unknown = pipeline[0].$match.$expr.$not[0].$in;
+  assert.deepEqual(unknown[0], { $ifNull: ['$country', null] });
+  assert.ok(unknown[1].includes('PK'));
+  assert.ok(!unknown[1].includes('ZZ'));
+
+  for (const country of ['pk', 'ZZ', '', { $ne: null }]) {
+    const res = response();
+    await getAdminUserOverview({ query: { country } }, res, (error) => { throw error; });
+    assert.equal(res.statusCode, 400);
+  }
+  assert.equal(aggregate.mock.callCount(), 2);
+});
+
 test('stats uses aggregate counts and wallet sums without returning an unbounded user list', async (t) => {
   t.mock.method(User, 'aggregate', async () => [{
     totalUsers: 3, fullyInvestedCount: 1, partiallyInvestedCount: 1, zeroInvestedCount: 1,

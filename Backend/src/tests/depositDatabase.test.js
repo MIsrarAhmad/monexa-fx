@@ -124,4 +124,15 @@ test('deposit review is atomic and queue context reflects actual history', { ski
   await getAdminUserFinancialLedger({ params: { userId: String(firstUser._id) }, query: { type: 'DEPOSIT' } }, reviewedLedger, (error) => { throw error; });
   assert.equal(reviewedLedger.body.data.transactions[0].originalSubmittedAmount, 3000);
   assert.equal(reviewedLedger.body.data.transactions[0].depositCorrectedBy.name, 'Test User');
+
+  await User.updateOne({ _id: historyUser._id }, { $set: { country: 'PK' } });
+  await User.collection.updateOne({ _id: firstUser._id }, { $set: { country: 'ZZ' } });
+  const pakistanOverview = response();
+  await getAdminUserOverview({ query: { country: 'PK' } }, pakistanOverview, (error) => { throw error; });
+  assert.deepEqual(pakistanOverview.body.data.users.map((item) => String(item.userId)), [String(historyUser._id)]);
+  const unknownOverview = response();
+  await getAdminUserOverview({ query: { country: 'UNKNOWN' } }, unknownOverview, (error) => { throw error; });
+  assert.ok(unknownOverview.body.data.users.some((item) => String(item.userId) === String(firstUser._id)));
+  assert.ok(unknownOverview.body.data.users.some((item) => String(item.userId) === String(gatewayUser._id)));
+  assert.ok(!unknownOverview.body.data.users.some((item) => String(item.userId) === String(historyUser._id)));
 });
