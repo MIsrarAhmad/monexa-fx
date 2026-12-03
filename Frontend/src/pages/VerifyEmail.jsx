@@ -1,14 +1,18 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { MailCheck, ShieldAlert } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import axiosInstance from '../api/axiosInstance';
+import { useAuthStore } from '../store/useAuthStore';
 
 const VerifyEmail = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
   const location = useLocation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState(location.state?.email || '');
+  const user = useAuthStore((state) => state.user);
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState(location.state?.email || user?.email || '');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -18,7 +22,9 @@ const VerifyEmail = () => {
     setError('');
     try {
       await axiosInstance.post('/auth/verify-email', { token });
-      navigate('/login?emailVerified=true', { replace: true });
+      await queryClient.invalidateQueries({ queryKey: ['email-verification'] });
+      setMessage('Email verified successfully. Return to your dashboard or sign in to continue.');
+      navigate('/verify-email', { replace: true, state: { email } });
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Could not verify your email. Please try again.');
     } finally {
@@ -47,7 +53,7 @@ const VerifyEmail = () => {
         <div className="text-center mb-6">
           <MailCheck className="w-10 h-10 text-cyan-400 mx-auto mb-3" aria-hidden="true" />
           <h1 className="text-2xl font-extrabold text-white">Verify your email</h1>
-          <p className="text-sm text-slate-400 mt-2">Confirm your email address before signing in to your new account.</p>
+          <p className="text-sm text-slate-400 mt-2">You can sign in now. Confirm your email before depositing or withdrawing.</p>
         </div>
         {error && (
           <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-300 text-xs flex items-center gap-2">
@@ -67,7 +73,9 @@ const VerifyEmail = () => {
             {loading ? 'Please wait...' : 'Send verification email'}
           </button>
         </form>
-        <Link to="/login" className="block text-center text-xs text-cyan-400 font-bold mt-6 hover:underline">Return to sign in</Link>
+        <p className="text-xs text-slate-400 mt-4">Check that your address is correct, then look in your Inbox and Spam or Junk folder. Use the newest link; it expires after 24 hours.</p>
+        {user && <Link to="/profile" className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">Update your email in profile</Link>}
+        <Link to={user ? (user.role === 'admin' ? '/admin' : '/dashboard-home') : '/login'} className="block text-center text-xs text-cyan-400 font-bold mt-6 hover:underline">{user ? 'Return to dashboard' : 'Sign in now'}</Link>
       </div>
     </div>
   );

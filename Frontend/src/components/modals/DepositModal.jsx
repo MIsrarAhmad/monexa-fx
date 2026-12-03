@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { X, Upload, ShieldAlert, DollarSign, Copy, Check, QrCode, AlertTriangle } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axiosInstance from '../../api/axiosInstance';
+import { EmailVerificationGate } from '../common/EmailVerification';
 
 const ADMIN_TRC20_ADDRESS = import.meta.env.VITE_TRC20_DEPOSIT_ADDRESS || '';
 const isValidTrc20Address = (address) => /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address);
@@ -155,6 +156,7 @@ const DepositModal = ({ isOpen, onClose, onShowToast }) => {
           </div>
         </div>
 
+        <EmailVerificationGate>
         {/* KYC Guard Check */}
         {loadingKyc || (fetchingKyc && (kycError || !kycData?.kycStatus)) ? (
           <div role="status" className="p-6 text-center text-xs text-slate-400">Loading verification status...</div>
@@ -298,6 +300,7 @@ const DepositModal = ({ isOpen, onClose, onShowToast }) => {
             </form>
           </>
         )}
+        </EmailVerificationGate>
       </div>
     </div>
   );

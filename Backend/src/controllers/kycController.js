@@ -1,5 +1,6 @@
 // Backend/src/controllers/kycController.js
 import User from '../models/User.js';
+import { isValidCountryCode } from '../utils/countries.js';
 
 // @desc    Submit KYC Verification Documents
 // @route   POST /api/kyc/submit
@@ -86,6 +87,27 @@ export const getPendingKycs = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, error: error.message });
+  }
+};
+
+export const getVerifiedKycs = async (req, res, next) => {
+  try {
+    const rawPage = typeof req.query.page === 'string' ? req.query.page : '';
+    const page = /^\d{1,6}$/.test(rawPage) ? Math.max(1, Number(rawPage)) : 1;
+    const pageSize = 25;
+    const filter = { role: 'user', kycStatus: 'APPROVED' };
+    const [users, total] = await Promise.all([
+      User.find(filter).select('name email country kycDetails createdAt')
+        .sort({ 'kycDetails.reviewedAt': -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
+      User.countDocuments(filter),
+    ]);
+    const verifiedUsers = users.map((user) => ({
+      ...user,
+      country: isValidCountryCode(user.country) ? user.country : null,
+    }));
+    return res.status(200).json({ success: true, data: { users: verifiedUsers, pagination: { page, pageSize, total, pages: Math.ceil(total / pageSize) } } });
+  } catch (error) {
+    next(error);
   }
 };
 

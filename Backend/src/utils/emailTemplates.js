@@ -80,11 +80,36 @@ export const verificationEmailTemplate = (name, verificationUrl) => {
   const content = `
     <h1 style="${headingStyle}">Verify your email address</h1>
     <p style="${paragraphStyle}">Hello ${escapeHtml(name)},</p>
-    <p style="${paragraphStyle}">Thank you for registering with Monexa FX. Confirm your email address to activate sign-in. This link expires in 24 hours and can be used once.</p>
+    <p style="${paragraphStyle}">You can sign in and explore your account now. Confirm your email address before depositing or withdrawing. This link expires in 24 hours and can be used once.</p>
     <p style="margin:20px 0;"><a href="${escapeHtml(verificationUrl)}" style="display:inline-block;padding:12px 22px;background-color:#087e9d;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.4;font-weight:700;text-decoration:none;border-radius:6px;">Verify email address</a></p>
     <p style="${paragraphStyle}">If you did not create an account, you can ignore this message.</p>
   `;
-  return baseLayout(content, 'Confirm your email address to sign in to Monexa FX.');
+  return baseLayout(content, 'Confirm your email address before depositing or withdrawing.');
+};
+
+export const kycReminderTemplate = (name, status, url) => {
+  const pending = status === 'PENDING';
+  const content = `
+    <h1 style="${headingStyle}">${pending ? 'Your verification is under review' : 'Complete your account verification'}</h1>
+    <p style="${paragraphStyle}">Hello ${escapeHtml(name)},</p>
+    <p style="${paragraphStyle}">${pending ? 'We have received your verification documents. Your submission is awaiting review; there is no need to submit them again while it is pending.' : 'Your identity verification is not complete yet. Please visit your account to submit the required documents or review any requested corrections.'}</p>
+    <div style="${highlightStyle}">Verification helps keep your account secure and is required before requesting withdrawals.</div>
+    <p style="margin:20px 0;"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;background-color:#087e9d;color:#ffffff;font-weight:700;text-decoration:none;border-radius:6px;">View verification status</a></p>
+    <p style="${paragraphStyle}">For your security, never email your password or identity documents in reply to this message.</p>
+  `;
+  return baseLayout(content, 'An update about your account verification.');
+};
+
+export const depositReminderTemplate = (name, pending, url) => {
+  const content = `
+    <h1 style="${headingStyle}">${pending ? 'Your deposit request is under review' : 'Explore your Monexa FX account'}</h1>
+    <p style="${paragraphStyle}">Hello ${escapeHtml(name)},</p>
+    <p style="${paragraphStyle}">${pending ? 'We have received your deposit request and it is awaiting review. There is no need to submit the same transfer again.' : 'You have not yet made a completed deposit. When you are ready, visit your account to review the available deposit instructions and terms.'}</p>
+    <div style="${highlightStyle}">Please review the deposit requirements and platform terms before making a decision. Deposits are subject to review.</div>
+    <p style="margin:20px 0;"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;background-color:#087e9d;color:#ffffff;font-weight:700;text-decoration:none;border-radius:6px;">Open your account</a></p>
+    <p style="${paragraphStyle}">If you have questions, contact support through the website.</p>
+  `;
+  return baseLayout(content, 'An update about your Monexa FX account.');
 };
 
 export const depositApprovedTemplate = (name, amount) => {

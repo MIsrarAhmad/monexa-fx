@@ -4,6 +4,7 @@ import {
   submitKyc,
   getMyKycStatus,
   getPendingKycs,
+  getVerifiedKycs,
   reviewKyc,
 } from '../controllers/kycController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
@@ -22,6 +23,7 @@ router.post(
 
 // Admin Routes
 router.get('/admin/pending', protect, adminOnly, getPendingKycs);
+router.get('/admin/verified', protect, adminOnly, getVerifiedKycs);
 router.put('/admin/:userId/review', protect, adminOnly, reviewKyc);
 
 export default router;

@@ -1,6 +1,7 @@
 // src/pages/ProfilePage.jsx
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { User, Key, Save, CheckCircle } from 'lucide-react';
 import axiosInstance from '../api/axiosInstance';
 import { useAuthStore } from '../store/useAuthStore';
@@ -228,6 +229,8 @@ const PersonalInformationForm = ({ profile, savingProfile, onSave }) => {
         <label htmlFor="profile-email" className="block text-slate-400 mb-1 font-semibold">Email Address</label>
         <input id="profile-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
           className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-white font-semibold focus:outline-none focus:border-cyan-500" />
+        <p className="mt-1 text-slate-400">Changing your email requires verification again before deposits or withdrawals.</p>
+        {profile.emailVerified === false && <Link to="/verify-email" state={{ email: profile.email }} className="inline-block mt-2 text-cyan-400 font-bold hover:underline">Verify this email</Link>}
       </div>
       <div>
         <label htmlFor="profile-father-name" className="block text-slate-400 mb-1 font-semibold">Father's Name</label>
@@ -318,8 +321,9 @@ const ProfilePage = () => {
       if (!res.data?.data) throw new Error('Invalid profile update response');
       updateUser(res.data.data);
       queryClient.setQueryData(profileQueryKey, (previous) => ({ ...previous, ...res.data.data }));
+      queryClient.invalidateQueries({ queryKey: ['email-verification'] });
 
-      showToast('Profile updated successfully!');
+      showToast(res.data.message || 'Profile updated successfully!');
     } catch (err) {
       showToast(err.response?.data?.error || 'Failed to update profile');
     } finally {

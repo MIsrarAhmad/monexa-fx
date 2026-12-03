@@ -8,12 +8,17 @@ import express from 'express';
 import User from '../models/User.js';
 import Wallet from '../models/Wallet.js';
 import Referral from '../models/Referral.js';
+import Notification from '../models/Notification.js';
+import PushSubscription from '../models/PushSubscription.js';
 import { getMe, loginUser, registerUser, resendVerification, verifyEmail } from '../controllers/authController.js';
 import { updateProfile } from '../controllers/userController.js';
 import { COUNTRY_CODES, isValidCountryCode } from '../utils/countries.js';
 import { isValidDateOfBirth } from '../utils/dateOfBirth.js';
 import authRoutes from '../routes/authRoutes.js';
-import { protect } from '../middleware/authMiddleware.js';
+import depositRoutes from '../routes/depositRoutes.js';
+import withdrawalRoutes from '../routes/withdrawalRoutes.js';
+import stripeTestRoutes from '../routes/stripeTestRoutes.js';
+import { protect, requireVerifiedEmail } from '../middleware/authMiddleware.js';
 
 const validRegistration = {
   name: ' Jane Doe ',
@@ -128,6 +133,9 @@ test('registration stores normalized data and resolves the required referral', a
     return { ...data, _id: 'user-id', role: 'user', hasUsedGracePeriod: false };
   });
   t.mock.method(Wallet, 'create', async (data) => data);
+  t.mock.method(User, 'find', () => ({ select: async () => [{ _id: 'admin-id' }] }));
+  const adminNotification = t.mock.method(Notification, 'create', async (data) => ({ ...data, _id: 'notification-id' }));
+  t.mock.method(PushSubscription, 'find', async () => []);
   const createReferral = t.mock.method(Referral, 'create', async (data) => data);
 
   const res = await invoke(registerUser, validRegistration);
@@ -147,6 +155,9 @@ test('registration stores normalized data and resolves the required referral', a
   assert.equal(res.body.data.verificationEmailSent, false);
   assert.equal(res.body.data.token, undefined);
   assert.equal(createReferral.mock.callCount(), 1);
+  assert.equal(adminNotification.mock.callCount(), 1);
+  assert.equal(adminNotification.mock.calls[0].arguments[0].type, 'NEW_REGISTRATION');
+  assert.match(adminNotification.mock.calls[0].arguments[0].message, /jane@example.com/);
   assert.deepEqual(find.mock.calls[1].arguments[0].$or, [
     { referralCode: 'INVITER' }, { adminReferralCode: 'INVITER' },
   ]);
@@ -155,7 +166,7 @@ test('registration stores normalized data and resolves the required referral', a
   assert.match(rejected.body.error, /Invalid referral/);
 });
 
-test('new accounts cannot sign in until email verification; legacy accounts remain usable', async (t) => {
+test('unverified users can sign in; admins still require verification and legacy accounts remain usable', async (t) => {
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {
@@ -167,14 +178,19 @@ test('new accounts cannot sign in until email verification; legacy accounts rema
   t.mock.method(User, 'findOne', () => ({ select: async () => user }));
   t.mock.method(Wallet, 'findOne', async () => null);
   const login = () => invoke(loginUser, { email: user.email, password: 'Password1!' });
+  const unverified = await login();
+  assert.equal(unverified.statusCode, 200);
+  assert.equal(unverified.body.data.user.emailVerified, false);
+  user.role = 'admin';
   assert.equal((await login()).statusCode, 403);
+  user.role = 'user';
   user.emailVerified = true;
-  assert.equal((await login()).statusCode, 200);
+  assert.equal((await login()).body.data.user.emailVerified, true);
   delete user.emailVerified;
-  assert.equal((await login()).statusCode, 200);
+  assert.equal((await login()).body.data.user.emailVerified, true);
 });
 
-test('protected routes reject sessions belonging to unverified new accounts', async (t) => {
+test('protected routes allow unverified users but continue to reject unverified admins', async (t) => {
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {
@@ -189,11 +205,90 @@ test('protected routes reject sessions belonging to unverified new accounts', as
     await protect({ headers: { authorization: `Bearer ${token}` } }, res, () => { nextCalled = true; });
     return { res, nextCalled };
   };
+  assert.equal((await check()).nextCalled, true);
+  user.role = 'admin';
   assert.equal((await check()).res.statusCode, 403);
+  user.role = 'user';
   user.emailVerified = true;
   assert.equal((await check()).nextCalled, true);
   delete user.emailVerified;
   assert.equal((await check()).nextCalled, true);
+});
+
+test('financial guard permits verified and legacy users only', () => {
+  for (const [emailVerified, allowed] of [[false, false], [true, true], [undefined, true]]) {
+    const res = response();
+    let nextCalled = false;
+    requireVerifiedEmail({ user: { emailVerified } }, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, allowed);
+    if (!allowed) {
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.body.code, 'EMAIL_NOT_VERIFIED');
+    }
+  }
+});
+
+test('unverified accounts are blocked on all financial routes before proof upload', async (t) => {
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'test-secret';
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret;
+  });
+  t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: 'user-id', role: 'user', emailVerified: false }) }));
+  const app = express();
+  app.use('/deposits', depositRoutes);
+  app.use('/withdrawals', withdrawalRoutes);
+  app.use('/stripe-test', stripeTestRoutes);
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const token = jwt.sign({ id: 'user-id' }, process.env.JWT_SECRET);
+  for (const path of ['/deposits/submit', '/withdrawals/request', '/stripe-test/create-checkout']) {
+    const result = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'multipart/form-data' },
+      body: 'invalid multipart body',
+    });
+    assert.equal(result.status, 403, path);
+    assert.equal((await result.json()).code, 'EMAIL_NOT_VERIFIED');
+  }
+});
+
+test('email changes reset verification and atomically invalidate hidden tokens', async (t) => {
+  const user = User.hydrate({
+    _id: '507f1f77bcf86cd799439011', name: 'Jane', email: 'old@example.com',
+    role: 'user', referralCode: 'CODE', emailVerified: true,
+  });
+  t.mock.method(User, 'findById', async () => user);
+  t.mock.method(User, 'findOne', async () => null);
+  let changes;
+  t.mock.method(user, 'save', async () => { changes = user.$getChanges(); });
+  const result = await invoke(updateProfile, { email: ' New@Example.com ' });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.data.email, 'new@example.com');
+  assert.equal(result.body.data.emailVerified, false);
+  assert.equal(changes.$set.emailVerified, false);
+  assert.equal(changes.$set.email, 'new@example.com');
+  for (const field of ['emailVerificationToken', 'emailVerificationExpires', 'passwordResetToken', 'passwordResetExpires']) {
+    assert.ok(Object.hasOwn(changes.$unset, field), field);
+  }
+});
+
+test('email status is returned by me and unchanged email preserves verification', async (t) => {
+  const user = {
+    _id: 'user-id', name: 'Jane', email: 'jane@example.com', role: 'user',
+    emailVerified: false, save: async () => {},
+  };
+  t.mock.method(User, 'findById', async () => user);
+  t.mock.method(Wallet, 'findOne', async () => null);
+  t.mock.method(User, 'findOne', () => { throw new Error('unchanged email should not query for duplicates'); });
+  assert.equal((await invoke(getMe, {})).body.data.user.emailVerified, false);
+  const result = await invoke(updateProfile, { email: ' Jane@example.com ' });
+  assert.equal(result.body.data.emailVerified, false);
+  assert.equal(user.email, 'jane@example.com');
+  user.emailVerified = true;
+  assert.equal((await invoke(getMe, {})).body.data.user.emailVerified, true);
 });
 
 test('verification token is hashed, expires and is consumed only once', async (t) => {

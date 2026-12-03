@@ -125,11 +125,12 @@ const Register = () => {
         {registrationResult ? (
           <div className="space-y-4 text-sm text-slate-300" role="status">
             <p>{registrationResult.message}</p>
-            <p>Check <strong className="text-white">{registrationResult.email}</strong> and your spam folder. The link expires after 24 hours.</p>
+            <p>You can sign in and explore your dashboard now. Email verification is required before deposits and withdrawals.</p>
+            <p>Check <strong className="text-white">{registrationResult.email}</strong>, including your Spam or Junk folder. The link expires after 24 hours.</p>
+            <Link to="/login" className="block text-center btn-neon-primary py-3 rounded-xl font-bold">Sign in now</Link>
             <button type="button" onClick={() => navigate('/verify-email', { state: { email: registrationResult.email } })} className="w-full btn-neon-outline py-3 rounded-xl font-bold">
               Resend verification email
             </button>
-            <Link to="/login" className="block text-center text-cyan-400 font-bold">Return to sign in</Link>
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">

@@ -81,6 +81,8 @@ const AdminDashboard = () => {
   const [selectedKycUser, setSelectedKycUser] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [kycTab, setKycTab] = useState('pending');
+  const [verifiedKycPage, setVerifiedKycPage] = useState(1);
 
   // User Directory Search & Filter States
   const [userSearchQuery, setUserSearchQuery] = useState('');
@@ -222,12 +224,21 @@ const AdminDashboard = () => {
   });
 
   // 4. Fetch pending KYC submissions
-  const { data: pendingKycs, isLoading: loadingKycs } = useQuery({
+  const { data: pendingKycs, isLoading: loadingKycs, isError: pendingKycsError } = useQuery({
     queryKey: ['adminPendingKycs'],
     queryFn: async () => {
       const res = await axiosInstance.get('/kyc/admin/pending');
       return res.data.data;
     },
+  });
+
+  const { data: verifiedKycs, isLoading: loadingVerifiedKycs, isError: verifiedKycsError } = useQuery({
+    queryKey: ['adminVerifiedKycs', verifiedKycPage],
+    queryFn: async () => {
+      const res = await axiosInstance.get('/kyc/admin/verified', { params: { page: verifiedKycPage } });
+      return res.data.data;
+    },
+    enabled: activeTab === 'kyc' && kycTab === 'verified',
   });
 
   // Withdrawal Action Mutation
@@ -289,6 +300,7 @@ const AdminDashboard = () => {
     onSuccess: (data) => {
       showToast(data.message || 'KYC decision recorded!');
       queryClient.invalidateQueries({ queryKey: ['adminPendingKycs'] });
+      queryClient.invalidateQueries({ queryKey: ['adminVerifiedKycs'] });
       queryClient.invalidateQueries({ queryKey: ['adminUserOverview'] });
       setRejectModalOpen(false);
       setSelectedKycUser(null);
@@ -900,6 +912,12 @@ const AdminDashboard = () => {
           {/* TAB 2: KYC AUDIT QUEUE */}
           {activeTab === 'kyc' && (
             <div className="neon-card p-6 rounded-2xl border border-slate-800">
+              <div className="mb-5 flex gap-2" aria-label="KYC sections">
+                <button type="button" onClick={() => setKycTab('pending')} aria-pressed={kycTab === 'pending'} className={`rounded-xl px-4 py-2 text-xs font-bold ${kycTab === 'pending' ? 'bg-cyan-600 text-white' : 'border border-slate-700 text-slate-300'}`}>Pending</button>
+                <button type="button" onClick={() => { setKycTab('verified'); setVerifiedKycPage(1); }} aria-pressed={kycTab === 'verified'} className={`rounded-xl px-4 py-2 text-xs font-bold ${kycTab === 'verified' ? 'bg-emerald-700 text-white' : 'border border-slate-700 text-slate-300'}`}>Verified</button>
+              </div>
+              {kycTab === 'pending' ? (
+                <>
               <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
                 <UserCheck className="w-5 h-5 text-cyan-400" /> Pending KYC Verification Queue
               </h3>
@@ -909,6 +927,8 @@ const AdminDashboard = () => {
                   <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
                   <span>Loading pending verification submissions...</span>
                 </div>
+              ) : pendingKycsError ? (
+                <p role="alert" className="py-6 text-center text-xs text-rose-400">Could not load pending KYC submissions.</p>
               ) : !pendingKycs || pendingKycs.length === 0 ? (
                 <div className="py-12 text-center text-slate-500 text-xs">
                   No pending KYC submissions in the queue.
@@ -995,6 +1015,41 @@ const AdminDashboard = () => {
                     </div>
                   ))}
                 </div>
+              )}
+                </>
+              ) : (
+                <section>
+                  <h3 className="mb-1 flex items-center gap-2 text-base font-bold text-white"><ShieldCheck className="h-5 w-5 text-emerald-400" /> Verified KYC users</h3>
+                  <p className="mb-5 text-xs text-slate-400">Approved accounts and their submitted verification details.</p>
+                  {loadingVerifiedKycs ? <p className="py-6 text-center text-xs text-slate-400">Loading verified users...</p>
+                    : verifiedKycsError ? <p role="alert" className="py-6 text-center text-xs text-rose-400">Could not load verified KYC users.</p>
+                      : !verifiedKycs?.users.length ? <p className="py-6 text-center text-xs text-slate-500">No verified users found.</p>
+                        : <div className="space-y-3">
+                          {verifiedKycs.users.map((u) => (
+                            <details key={u._id} className="rounded-xl border border-emerald-900/50 bg-slate-900/60">
+                              <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 p-4 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+                                <span><span className="block text-sm font-bold text-white">{u.name}</span><span className="text-slate-400">{u.email}</span></span>
+                                <span className="font-bold text-emerald-400">Verified · {formatDate(u.kycDetails?.reviewedAt)}</span>
+                              </summary>
+                              <div className="space-y-3 border-t border-slate-800 p-4 text-xs text-slate-300">
+                                <p>Full name: {u.kycDetails?.fullName || 'Unavailable'} · Country: {countryName(u.country)}</p>
+                                <p>Document: {u.kycDetails?.documentType || 'Unavailable'} · ID: {u.kycDetails?.documentNumber || 'Unavailable'}</p>
+                                <p>Submitted: {formatDate(u.kycDetails?.submittedAt)} · Reviewed: {formatDate(u.kycDetails?.reviewedAt)}</p>
+                                <div className="flex flex-wrap gap-3">
+                                  {[['ID front', u.kycDetails?.idFrontUrl], ['ID back', u.kycDetails?.idBackUrl], ['Selfie', u.kycDetails?.selfieUrl]].map(([label, url]) => url && <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-cyan-300 underline underline-offset-2">{label}<ExternalLink className="h-3 w-3" /></a>)}
+                                </div>
+                              </div>
+                            </details>
+                          ))}
+                        </div>}
+                  {verifiedKycs?.pagination.pages > 1 && <div className="mt-4 flex items-center justify-between gap-3 text-xs text-slate-400">
+                    <span>Page {verifiedKycs.pagination.page} of {verifiedKycs.pagination.pages}</span>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={verifiedKycPage <= 1} onClick={() => setVerifiedKycPage((page) => page - 1)} className="rounded-lg border border-slate-700 px-3 py-2 disabled:opacity-40">Previous</button>
+                      <button type="button" disabled={verifiedKycPage >= verifiedKycs.pagination.pages} onClick={() => setVerifiedKycPage((page) => page + 1)} className="rounded-lg border border-slate-700 px-3 py-2 disabled:opacity-40">Next</button>
+                    </div>
+                  </div>}
+                </section>
               )}
             </div>
           )}

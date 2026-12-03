@@ -11,6 +11,7 @@ import { passwordResetEmailTemplate, verificationEmailTemplate } from '../utils/
 import { isValidPassword, PASSWORD_REQUIREMENTS } from '../utils/passwordPolicy.js';
 import { isValidCountryCode } from '../utils/countries.js';
 import { isValidDateOfBirth } from '../utils/dateOfBirth.js';
+import { notifyAdminsOfRegistration } from '../services/notificationService.js';
 
 const createVerificationToken = () => {
   const token = crypto.randomBytes(32).toString('hex');
@@ -165,12 +166,13 @@ export const registerUser = async (req, res, next) => {
       });
     }
 
+    await notifyAdminsOfRegistration(user);
     const emailSent = await sendVerificationEmail(user, verification.token);
     res.status(201).json({
       success: true,
       message: emailSent
-        ? 'Registration successful. Please verify your email before signing in.'
-        : 'Account created, but verification email delivery could not be confirmed. Please request another email if it does not arrive.',
+        ? 'Registration successful. You can sign in now. Verify your email before depositing or withdrawing.'
+        : 'Account created. You can sign in now, but email delivery could not be confirmed. Request another link if it does not arrive.',
       data: { email: user.email, verificationRequired: true, verificationEmailSent: emailSent },
     });
   } catch (error) {
@@ -208,7 +210,7 @@ export const loginUser = async (req, res, next) => {
       });
     }
 
-    if (user.emailVerified === false) {
+    if (user.role === 'admin' && user.emailVerified === false) {
       return res.status(403).json({
         success: false,
         error: 'Please verify your email address before signing in.',
@@ -228,6 +230,7 @@ export const loginUser = async (req, res, next) => {
           name: user.name,
           country: user.country || null,
           email: user.email,
+          emailVerified: user.emailVerified !== false,
           role: user.role,
           referralCode: user.referralCode,
           hasUsedGracePeriod: user.hasUsedGracePeriod,
@@ -264,7 +267,7 @@ export const verifyEmail = async (req, res, next) => {
     if (!user) {
       return res.status(400).json({ success: false, error: 'This verification link is invalid or has expired. Please request a new one.' });
     }
-    return res.status(200).json({ success: true, message: 'Email verified successfully. You can now sign in.' });
+    return res.status(200).json({ success: true, message: 'Email verified successfully.' });
   } catch (error) {
     next(error);
   }
@@ -425,6 +428,7 @@ export const getMe = async (req, res, next) => {
           dateOfBirth: user.dateOfBirth || null,
           country: user.country || null,
           email: user.email,
+          emailVerified: user.emailVerified !== false,
           role: user.role,
           referralCode: user.referralCode,
           hasUsedGracePeriod: user.hasUsedGracePeriod,

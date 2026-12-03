@@ -26,6 +26,7 @@ import StatCard from '../components/common/StatCard';
 import Toast from '../components/common/Toast';
 import CountryFlag from '../components/common/CountryFlag';
 import ErrorBoundary from '../components/common/ErrorBoundary';
+import { EmailVerificationBanner } from '../components/common/EmailVerification';
 
 // Dashboard Specific Components
 import GrowthChart from '../components/dashboard/GrowthChart';
@@ -183,6 +184,7 @@ const UserDashboard = () => {
             </div>
           </div>
 
+          <EmailVerificationBanner />
           {/* 4 Core Financial Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <StatCard

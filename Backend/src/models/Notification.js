@@ -23,6 +23,7 @@ const notificationSchema = new mongoose.Schema(
         'WITHDRAWAL_UNLOCKED',
         'ANNOUNCEMENT',
         'INVESTMENT_DEDUCTION',
+        'NEW_REGISTRATION',
       ],
       required: true,
     },

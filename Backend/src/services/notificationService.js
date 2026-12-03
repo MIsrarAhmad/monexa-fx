@@ -76,6 +76,25 @@ export const notifyUser = async ({ userId, type, title, message, url = '/dashboa
   }
 };
 
+export const notifyAdminsOfRegistration = async (user) => {
+  try {
+    const admins = await User.find({ role: 'admin' }).select('_id');
+    const suffix = ` (${user.email}) registered an account.`;
+    const results = await Promise.all(admins.map((admin) => notifyUser({
+      userId: admin._id,
+      type: 'NEW_REGISTRATION',
+      title: 'New user registration',
+      message: `${user.name.slice(0, Math.max(0, 300 - suffix.length))}${suffix}`,
+      url: '/admin',
+    })));
+    if (results.some((result) => !result)) {
+      console.error(`Registration notification could not be created for every admin for user ${user._id}.`);
+    }
+  } catch (error) {
+    console.error(`Could not notify admins of registration ${user._id}:`, error.message);
+  }
+};
+
 export const publishAnnouncement = async ({ title, message }) => {
   const users = await User.find({ role: 'user' }).select('_id');
   const batchSize = 50;

@@ -75,18 +75,30 @@ export const updateProfile = async (req, res, next) => {
     if (country !== undefined && !isValidCountryCode(country)) {
       return res.status(400).json({ success: false, error: 'Please provide a valid ISO alpha-2 country code' });
     }
+    if (email !== undefined && (typeof email !== 'string' || email.trim().length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
+      return res.status(400).json({ success: false, error: 'Please provide a valid email address' });
+    }
     const user = await User.findById(req.user._id);
 
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
 
-    if (email && email.toLowerCase() !== user.email) {
-      const emailExists = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email?.trim().toLowerCase();
+    const emailChanged = normalizedEmail && normalizedEmail !== user.email;
+    if (emailChanged) {
+      const emailExists = await User.findOne({ email: normalizedEmail });
       if (emailExists) {
         return res.status(400).json({ success: false, error: 'Email is already in use' });
       }
-      user.email = email.toLowerCase();
+      user.email = normalizedEmail;
+      user.emailVerified = false;
+      user.markModified('emailVerified');
+      for (const field of ['emailVerificationToken', 'emailVerificationExpires', 'passwordResetToken', 'passwordResetExpires']) {
+        user[field] = undefined;
+        user.markModified(field);
+      }
     }
 
     if (name) user.name = name;
@@ -99,7 +111,7 @@ export const updateProfile = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: 'Profile updated successfully',
+      message: emailChanged ? 'Profile updated. Verify your new email before depositing or withdrawing.' : 'Profile updated successfully',
       data: {
         _id: user._id,
         name: user.name,
@@ -108,6 +120,7 @@ export const updateProfile = async (req, res, next) => {
         dateOfBirth: user.dateOfBirth || null,
         country: user.country || null,
         email: user.email,
+        emailVerified: user.emailVerified !== false,
         role: user.role,
         referralCode: user.referralCode,
       },

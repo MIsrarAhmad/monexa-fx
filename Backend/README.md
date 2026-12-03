@@ -25,14 +25,18 @@ account is still created and the response explicitly reports that delivery
 could not be confirmed. A slow SMTP delivery may still arrive afterwards.
 `POST /api/auth/verify-email` accepts `{ "token": "..." }` and consumes the
 link once. `POST /api/auth/resend-verification` accepts `{ "email": "..." }`,
-rotates the token, and is rate limited; sign-in is blocked for new unverified
-accounts. Existing accounts without an email-verification flag are unaffected.
+rotates the token, and is rate limited. Unverified users can sign in and use
+their dashboard, but cannot submit deposits or withdrawals or create a test
+checkout until their email is verified. Admin sign-in still requires verification.
+Existing accounts without an email-verification flag remain eligible. Changing
+an account email resets verification and invalidates prior verification and
+password-reset links; request a new verification email for the new address.
 `SMTP_USER` and `SMTP_PASS` must be configured for email delivery; set
 `SMTP_HOST`, `SMTP_PORT`, `FROM_EMAIL`, and `FRONTEND_URL` as appropriate for
 the deployment. Users can request another link if the first expires or sending fails.
-For a staged release, deploy the compatible frontend first, confirm that it is
-live, then deploy the backend; the previous frontend expects an immediate token
-and cannot handle the new registration response.
+Deploy frontend and backend together: the new financial forms fail closed until
+the backend returns email-verification status, while an older frontend does not
+show the new verification guidance.
 
 Manual deposit and withdrawal requests send an email when submitted and another
 when an administrator resolves them. Pending emails do not confirm a deposit
@@ -40,6 +44,25 @@ credit or a withdrawal payment. A completed withdrawal email reports the
 administrator's status and does not independently confirm an on-chain transfer.
 Transaction emails are best-effort: delivery failures are logged and do not
 roll back transactions, and there is no automatic delivery retry queue.
+
+New registrations create in-app notifications for administrator accounts;
+push delivery is best-effort and requires an enabled subscription. Approved
+KYC records are available to administrators under the Verified KYC section.
+
+The backend checks reminder eligibility every five minutes and attempts at
+most one KYC and one deposit email per user per 24 hours, beginning at least
+24 hours after registration. Existing eligible users are included. Users with
+unverified email addresses are excluded until they verify; legacy accounts
+without an email-verification flag remain eligible. Inactive users are
+excluded. Pending KYC or deposits receive an under-review message, not a
+request to resubmit. Approved KYC and any completed or approved deposit stop
+their respective reminders. An existing positive principal or first-deposit
+date also suppresses deposit reminders for legacy accounts. Attempts are
+claimed in MongoDB across workers; failed SMTP attempts are logged and tried
+again after 24 hours. Delivery may
+be delayed by downtime, processing backlogs, or SMTP failures. SMTP must be
+configured and the server cron must be running; email delivery is not
+guaranteed. This does not change email-verification requirements.
 
 Admin user overviews and financial ledgers distinguish pending, approved,
 completed, and rejected deposit and withdrawal-request counts. The queue's

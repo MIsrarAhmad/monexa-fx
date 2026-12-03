@@ -17,8 +17,8 @@ export const protect = async (req, res, next) => {
       if (!req.user) {
         return res.status(401).json({ success: false, error: 'User not found' });
       }
-      if (req.user.emailVerified === false) {
-        return res.status(403).json({ success: false, error: 'Please verify your email address before signing in.' });
+      if (req.user.role === 'admin' && req.user.emailVerified === false) {
+        return res.status(403).json({ success: false, error: 'Please verify your email address before signing in.', code: 'EMAIL_NOT_VERIFIED' });
       }
       if (req.user.passwordChangedAt && decoded.iat * 1000 < req.user.passwordChangedAt.getTime()) {
         return res.status(401).json({ success: false, error: 'Password changed. Please sign in again.' });
@@ -33,6 +33,17 @@ export const protect = async (req, res, next) => {
   if (!token) {
     return res.status(401).json({ success: false, error: 'Not authorized, no token' });
   }
+};
+
+export const requireVerifiedEmail = (req, res, next) => {
+  if (req.user.emailVerified === false) {
+    return res.status(403).json({
+      success: false,
+      code: 'EMAIL_NOT_VERIFIED',
+      error: 'Please verify your email address before depositing or withdrawing.',
+    });
+  }
+  next();
 };
 
 // Admin Guard - Ensure user has 'admin' role

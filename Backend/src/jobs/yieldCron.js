@@ -1,6 +1,7 @@
 // Backend/src/jobs/yieldCron.js
 import cron from 'node-cron';
 import { processDailyYields } from '../services/yieldService.js';
+import { processAccountReminders } from '../services/accountReminders.js';
 
 export const initYieldCron = () => {
   cron.schedule('* * * * *', async () => {
@@ -8,6 +9,14 @@ export const initYieldCron = () => {
       await processDailyYields();
     } catch (error) {
       console.error('Yield and referral schedule failed:', error.message);
+    }
+  }, { timezone: 'UTC', noOverlap: true });
+
+  cron.schedule('*/5 * * * *', async () => {
+    try {
+      await processAccountReminders();
+    } catch (error) {
+      console.error('Account reminder schedule failed:', error.message);
     }
   }, { timezone: 'UTC', noOverlap: true });
 

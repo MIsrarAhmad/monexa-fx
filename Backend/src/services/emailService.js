@@ -11,6 +11,9 @@ const createTransporter = () => {
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
     port: port,
     secure: port === 465, // Automatically true if port is 465, false for 587
+    connectionTimeout: 20000,
+    greetingTimeout: 20000,
+    socketTimeout: 30000,
     auth: user && pass ? { user, pass } : undefined, // Ensures PLAIN credentials load correctly
   });
 };

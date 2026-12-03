@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { X, ArrowRight, ShieldAlert, AlertTriangle, Lock } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axiosInstance from '../../api/axiosInstance';
+import { EmailVerificationGate } from '../common/EmailVerification';
 
 const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
   const queryClient = useQueryClient();
@@ -123,6 +124,7 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
           </div>
         </div>
 
+        <EmailVerificationGate>
         {/* Error Alert */}
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs flex items-center gap-2">
@@ -243,6 +245,7 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
             </button>
           </form>
         )}
+        </EmailVerificationGate>
       </div>
     </div>
   );

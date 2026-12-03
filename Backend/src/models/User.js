@@ -109,6 +109,8 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    lastKycReminderAt: Date,
+    lastDepositReminderAt: Date,
 
     // === NEW KYC VERIFICATION FIELDS ===
     kycStatus: {

@@ -7,6 +7,7 @@ import Sidebar from '../components/layout/Sidebar';
 import BottomNav from '../components/layout/BottomNav';
 import Toast from '../components/common/Toast';
 import CountryFlag from '../components/common/CountryFlag';
+import { EmailVerificationBanner } from '../components/common/EmailVerification';
 import MarketOverviewWidget from '../components/dashboard/MarketOverviewWidget';
 import DepositModal from '../components/modals/DepositModal';
 import WithdrawModal from '../components/modals/WithdrawModal';
@@ -40,6 +41,7 @@ const UserHomePage = () => {
         />
 
         <main className="flex-1 min-w-0">
+          <EmailVerificationBanner />
           {/* 1. Welcome Banner */}
           <div className="relative overflow-hidden rounded-2xl neon-card p-6 mb-6 border border-cyan-500/30">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
