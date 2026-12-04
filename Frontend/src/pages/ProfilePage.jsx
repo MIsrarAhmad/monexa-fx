@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { User, Key, Save, CheckCircle } from 'lucide-react';
+import { User, Key, Save, CheckCircle, ShieldCheck, Mail, ArrowUpRight, CircleHelp, Bell } from 'lucide-react';
 import axiosInstance from '../api/axiosInstance';
 import { useAuthStore } from '../store/useAuthStore';
 import Navbar from '../components/layout/Navbar';
@@ -219,7 +219,7 @@ const PersonalInformationForm = ({ profile, savingProfile, onSave }) => {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+    <form onSubmit={handleSubmit} className="space-y-4 text-sm">
       <div>
         <label htmlFor="profile-name" className="block text-slate-400 mb-1 font-semibold">Full Name</label>
         <input id="profile-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required
@@ -287,7 +287,7 @@ const ProfilePage = () => {
   const updateUser = useAuthStore((state) => state.updateUser);
   const queryClient = useQueryClient();
   const profileQueryKey = ['profile', user?._id];
-  const { data: profile, isFetching: profileLoading, isError: profileError, refetch: retryProfile } = useQuery({
+  const { data: profile, isLoading: profileLoading, isError: profileError, refetch: retryProfile } = useQuery({
     queryKey: profileQueryKey,
     queryFn: async () => {
       const res = await axiosInstance.get('/auth/me');
@@ -296,6 +296,18 @@ const ProfilePage = () => {
     },
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+  });
+  const { data: kyc, isPending: kycLoading, isError: kycError, refetch: retryKyc } = useQuery({
+    queryKey: ['profile-kyc-status', user?._id],
+    refetchOnMount: 'always',
+    queryFn: async () => {
+      const res = await axiosInstance.get('/kyc/me');
+      const status = res.data?.data?.kycStatus;
+      if (!['APPROVED', 'PENDING', 'REJECTED', 'UNVERIFIED'].includes(status)) {
+        throw new Error('Invalid verification status');
+      }
+      return status;
+    },
   });
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -364,23 +376,75 @@ const ProfilePage = () => {
         />
 
         <main className="flex-1 min-w-0">
-          <div className="relative overflow-hidden rounded-2xl neon-card p-6 mb-6 border border-cyan-500/30">
-            <h1 className="text-2xl md:text-3xl font-extrabold text-white flex items-center gap-2">
-              <User className="w-7 h-7 text-cyan-400" /> Account Settings
-            </h1>
-            <p className="text-sm font-semibold text-white mt-2">
-              {profile?.name || user?.name || 'Investor'} <CountryFlag country={profile ? profile.country : user?.country} />
-            </p>
-            <p className="text-xs md:text-sm text-slate-400 mt-1">
-              Manage your personal credentials, email address, and account password.
-            </p>
+          <div className="relative overflow-hidden rounded-3xl border border-cyan-400/25 bg-gradient-to-br from-[#14334e] via-[#0d2136] to-[#081525] p-5 sm:p-8 mb-5 shadow-[0_24px_70px_rgba(0,0,0,0.28)]">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-32 h-72 w-72 rounded-full border border-cyan-200/10 shadow-[0_0_0_35px_rgba(79,192,226,0.025),0_0_0_70px_rgba(79,192,226,0.025)]" />
+            <div className="relative flex flex-col items-start gap-6">
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-300/80">Your account / settings</p>
+              <div className="flex max-w-full items-center gap-3 rounded-2xl border border-white/10 bg-[#071728]/60 px-4 py-3">
+                <UserAvatar user={user} className="h-12 w-12 shrink-0 rounded-full border border-cyan-300/60 bg-slate-800 flex items-center justify-center text-cyan-200 font-bold" />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300/70">Account holder</p>
+                  <p className="mt-1 break-words text-sm font-bold text-white">{profile?.name || user?.name || 'Investor'} <CountryFlag country={profile ? profile.country : user?.country} /></p>
+                </div>
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Your space, <span className="text-cyan-300">your details.</span></h1>
+                <p className="mt-3 max-w-lg text-sm leading-6 text-slate-300">Manage your profile, check your verification and keep your account details up to date.</p>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="neon-card p-6 rounded-2xl">
-              <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-                <User className="w-4 h-4 text-cyan-400" /> Personal Information
-              </h3>
+          <nav aria-label="Account settings sections" className="mb-5 flex flex-wrap gap-2">
+            {[
+              ['#personal', 'Personal details'],
+              ['#security', 'Security'],
+              ['#verification-status', 'Verification'],
+              ['#account-help', 'Help & updates'],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="rounded-full border border-slate-600/70 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-cyan-400/70 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">{label}</a>
+            ))}
+          </nav>
+
+          <section id="verification-status" aria-labelledby="verification-heading" className="scroll-mt-28 mb-5 rounded-2xl border border-cyan-300/15 bg-[#0b1b2c]/85 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-400">Account overview</p>
+                <h2 id="verification-heading" className="mt-1 text-lg font-bold text-white">Verification at a glance</h2>
+              </div>
+              <ShieldCheck className="h-5 w-5 text-cyan-400" aria-hidden="true" />
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-700/70 bg-[#071421]/70 p-4">
+                <div className="flex items-center gap-2 text-sm font-bold text-white"><Mail className="h-4 w-4 text-cyan-400" aria-hidden="true" /> Email access</div>
+                {profileLoading && !profile ? <p role="status" className="mt-2 text-xs text-slate-400">Checking email status...</p> : profileError ? (
+                  <p role="alert" className="mt-2 text-xs text-rose-300">Could not load email status. <button type="button" onClick={() => retryProfile()} className="underline">Try again</button></p>
+                ) : profile?.emailVerified === false ? (
+                  <><p className="mt-2 text-xs leading-5 text-amber-300">Verification needed before deposits or withdrawals.</p><Link to="/verify-email" state={{ email: profile.email }} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-cyan-300 hover:underline">Verify email <ArrowUpRight className="h-3 w-3" aria-hidden="true" /></Link></>
+                ) : profile?.emailVerified === true ? <p className="mt-2 text-xs leading-5 text-emerald-300">Email requirement met for deposits and withdrawals.</p> : profile ? <p className="mt-2 text-xs leading-5 text-slate-400">Email status is unavailable. Please refresh the page.</p> : null}
+              </div>
+              <div className="rounded-xl border border-slate-700/70 bg-[#071421]/70 p-4">
+                <div className="flex items-center gap-2 text-sm font-bold text-white"><ShieldCheck className="h-4 w-4 text-cyan-400" aria-hidden="true" /> Identity verification</div>
+                {kycLoading ? <p role="status" className="mt-2 text-xs text-slate-400">Checking identity status...</p> : kycError ? (
+                  <p role="alert" className="mt-2 text-xs text-rose-300">Could not load identity status. <button type="button" onClick={() => retryKyc()} className="underline">Try again</button></p>
+                ) : (
+                  <><p className={`mt-2 text-xs leading-5 ${kyc === 'APPROVED' ? 'text-emerald-300' : 'text-amber-300'}`}>{{
+                    APPROVED: 'Approved',
+                    PENDING: 'Under review',
+                    REJECTED: 'Changes requested',
+                    UNVERIFIED: 'Not submitted',
+                  }[kyc]}</p><Link to="/verification" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-cyan-300 hover:underline">View verification <ArrowUpRight className="h-3 w-3" aria-hidden="true" /></Link></>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] gap-5 items-start">
+            <section id="personal" aria-labelledby="personal-heading" className="scroll-mt-28 neon-card p-5 sm:p-6 rounded-2xl">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-400">01 / Your profile</p>
+              <h2 id="personal-heading" className="mt-1 text-lg font-bold text-white flex items-center gap-2">
+                <User className="w-4 h-4 text-cyan-400" aria-hidden="true" /> Personal information
+              </h2>
+              <p className="mt-2 mb-5 text-sm text-slate-400">Your details and profile picture, all in one place.</p>
 
               <ProfilePictureSettings user={user} />
 
@@ -394,18 +458,23 @@ const ProfilePage = () => {
               ) : profile && (
                 <PersonalInformationForm profile={profile} savingProfile={savingProfile} onSave={handleUpdateProfile} />
               )}
-            </div>
+            </section>
 
-            <div className="neon-card p-6 rounded-2xl">
-              <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-                <Key className="w-4 h-4 text-amber-400" /> Security & Password
-              </h3>
+            <div className="space-y-5">
+            <section id="security" aria-labelledby="security-heading" className="scroll-mt-28 neon-card p-5 sm:p-6 rounded-2xl">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/80">02 / Account security</p>
+              <h2 id="security-heading" className="mt-1 text-lg font-bold text-white flex items-center gap-2">
+                <Key className="w-4 h-4 text-amber-400" aria-hidden="true" /> Security & password
+              </h2>
+              <p className="mt-2 mb-5 text-sm text-slate-400">Use a unique password to help protect your account.</p>
 
-              <form onSubmit={handleChangePassword} className="space-y-4 text-xs">
+              <form onSubmit={handleChangePassword} className="space-y-4 text-sm">
                 <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">Current Password</label>
+                  <label htmlFor="current-password" className="block text-slate-400 mb-1 font-semibold">Current Password</label>
                   <input
+                    id="current-password"
                     type="password"
+                    autoComplete="current-password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     required
@@ -415,9 +484,11 @@ const ProfilePage = () => {
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">New Password</label>
+                  <label htmlFor="new-password" className="block text-slate-400 mb-1 font-semibold">New Password</label>
                   <input
+                    id="new-password"
                     type="password"
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     required
@@ -443,6 +514,15 @@ const ProfilePage = () => {
                   <span>{changingPassword ? 'Updating Password...' : 'Update Password'}</span>
                 </button>
               </form>
+            </section>
+            <section id="account-help" aria-labelledby="help-heading" className="scroll-mt-28 rounded-2xl border border-slate-700/70 bg-[#0b1b2c]/80 p-5 sm:p-6">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-400">03 / Stay informed</p>
+              <h2 id="help-heading" className="mt-1 text-lg font-bold text-white">Help & updates</h2>
+              <div className="mt-4 space-y-4 text-sm text-slate-300">
+                <p className="flex items-start gap-3"><Bell className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" /><span>See account notifications using the bell in the top bar.</span></p>
+                <div className="flex items-start gap-3"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" /><span>Need help? <a href="https://discord.gg/tUM3Urq7" target="_blank" rel="noopener noreferrer" className="font-bold text-cyan-300 hover:underline">Open Discord <span className="sr-only">(opens in a new tab)</span></a></span></div>
+              </div>
+            </section>
             </div>
           </div>
         </main>
