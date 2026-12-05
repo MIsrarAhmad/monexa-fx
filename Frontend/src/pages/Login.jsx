@@ -12,13 +12,16 @@ const Login = () => {
   const isExpired = searchParams.get('expired') === 'true';
   const passwordReset = searchParams.get('passwordReset') === 'true';
   const emailVerified = searchParams.get('emailVerified') === 'true';
+  const revokeFailed = searchParams.get('revokeFailed') === 'true';
 
   const setAuth = useAuthStore((state) => state.setAuth);
 
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(isExpired ? 'Your session has expired. Please log in again.' : '');
+  const [error, setError] = useState(revokeFailed
+    ? 'You were signed out on this device, but the server session could not be revoked. Please sign in and change your password if your session may be at risk.'
+    : isExpired ? 'You have been signed out. Please log in again.' : '');
 
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));

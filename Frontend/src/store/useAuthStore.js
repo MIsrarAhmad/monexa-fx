@@ -2,6 +2,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+let logoutInProgress = false;
+
 export const useAuthStore = create(
   persist(
     (set) => ({
@@ -32,7 +34,19 @@ export const useAuthStore = create(
         })),
 
       // Logout and force window reload to wipe React component memory
-      logout: () => {
+      logout: async () => {
+        if (logoutInProgress) return;
+        logoutInProgress = true;
+        const token = useAuthStore.getState().token || localStorage.getItem('token');
+        const apiUrl = import.meta.env.VITE_API_URL || 'https://monexafx.com/api';
+        const revoke = token ? Promise.resolve().then(() => fetch(`${apiUrl.replace(/\/$/, '')}/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          keepalive: true,
+          signal: AbortSignal.timeout(4000),
+        })).then((response) => {
+          if (!response.ok && response.status !== 401) throw new Error(`Logout returned HTTP ${response.status}`);
+        }) : Promise.resolve();
         localStorage.clear();
         sessionStorage.clear();
         useAuthStore.persist.clearStorage();
@@ -44,8 +58,13 @@ export const useAuthStore = create(
           isAuthenticated: false,
         });
 
-        // Force browser reload to clear React state & React Query caches
-        window.location.href = '/login';
+        try {
+          await revoke;
+          window.location.replace('/login?expired=true');
+        } catch (error) {
+          console.error('Could not revoke the server session:', error);
+          window.location.replace('/login?expired=true&revokeFailed=true');
+        }
       },
     }),
     {
