@@ -1,4 +1,5 @@
 import test from 'node:test';
+import RevokedToken from '../models/RevokedToken.js';
 import assert from 'node:assert/strict';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -378,6 +379,7 @@ test('stats uses aggregate counts and wallet sums without returning an unbounded
 });
 
 test('overview and country routes require authenticated administrators', async (t) => {
+  t.mock.method(RevokedToken, 'exists', async () => false);
   const previous = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'admin-overview-test-secret';
   t.after(() => { if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous; });

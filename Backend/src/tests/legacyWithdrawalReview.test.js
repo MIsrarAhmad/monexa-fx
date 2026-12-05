@@ -1,4 +1,5 @@
 import test from 'node:test';
+import RevokedToken from '../models/RevokedToken.js';
 import assert from 'node:assert/strict';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -9,6 +10,7 @@ import PushSubscription from '../models/PushSubscription.js';
 import adminRoutes from '../routes/adminRoutes.js';
 
 test('only an administrator can review one matching historical completed withdrawal', async (t) => {
+  t.mock.method(RevokedToken, 'exists', async () => false);
   const previous = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous; });

@@ -38,6 +38,15 @@ Deploy frontend and backend together: the new financial forms fail closed until
 the backend returns email-verification status, while an older frontend does not
 show the new verification guidance.
 
+The web app signs users and admins out after 15 seconds away from a tab.
+Browsers can suspend background timers, so elapsed time is checked when the
+page resumes or reopens; the server cannot independently observe background
+state. On logout the current token is revoked server-side, without signing out
+other sessions. If the device is offline or revocation fails, local sign-out
+still happens but the existing token may remain valid until expiry; the login
+screen warns about this. The token revocation collection stores only token
+hashes and expires records after the corresponding token expires.
+
 Manual deposit and withdrawal requests send an email when submitted and another
 when an administrator resolves them. Pending emails do not confirm a deposit
 credit or a withdrawal payment. A completed withdrawal email reports the

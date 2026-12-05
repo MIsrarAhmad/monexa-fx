@@ -1,4 +1,5 @@
 import test from 'node:test';
+import RevokedToken from '../models/RevokedToken.js';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import express from 'express';
@@ -148,6 +149,7 @@ test('worker marks interrupted delivery unknown instead of retrying it', async (
 });
 
 test('notice routes require authenticated admin access', async (t) => {
+  t.mock.method(RevokedToken, 'exists', async () => false);
   const oldSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (oldSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = oldSecret; });

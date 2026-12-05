@@ -1,4 +1,5 @@
 import test from 'node:test';
+import RevokedToken from '../models/RevokedToken.js';
 import assert from 'node:assert/strict';
 import nodemailer from 'nodemailer';
 import mongoose from 'mongoose';
@@ -104,6 +105,7 @@ test('verified KYC endpoint paginates approved users only', async (t) => {
 });
 
 test('verified KYC records require an authenticated administrator', async (t) => {
+  t.mock.method(RevokedToken, 'exists', async () => false);
   const oldSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (oldSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = oldSecret; });

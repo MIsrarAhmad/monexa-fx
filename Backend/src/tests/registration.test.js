@@ -1,4 +1,5 @@
 import test from 'node:test';
+import RevokedToken from '../models/RevokedToken.js';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
@@ -191,6 +192,7 @@ test('unverified users can sign in; admins still require verification and legacy
 });
 
 test('protected routes allow unverified users but continue to reject unverified admins', async (t) => {
+  t.mock.method(RevokedToken, 'exists', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {
@@ -229,6 +231,7 @@ test('financial guard permits verified and legacy users only', () => {
 });
 
 test('unverified accounts are blocked on all financial routes before proof upload', async (t) => {
+  t.mock.method(RevokedToken, 'exists', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {

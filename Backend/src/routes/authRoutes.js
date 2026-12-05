@@ -10,7 +10,8 @@ import {
   resetPassword,
   verifyEmail,
 } from '../controllers/authController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, hashToken } from '../middleware/authMiddleware.js';
+import RevokedToken from '../models/RevokedToken.js';
 import { COUNTRY_CODES } from '../utils/countries.js';
 
 const router = express.Router();
@@ -53,5 +54,20 @@ router.post('/resend-verification', verificationRequestLimiter, resendVerificati
 router.post('/forgot-password', passwordResetRequestLimiter, requestPasswordReset);
 router.post('/reset-password', passwordResetLimiter, resetPassword);
 router.get('/me', protect, getMe);
+router.post('/logout', protect, async (req, res, next) => {
+  try {
+    if (!Number.isFinite(req.authTokenExpiresAt)) {
+      return res.status(400).json({ success: false, error: 'Session expiration is unavailable.' });
+    }
+    await RevokedToken.updateOne(
+      { hash: hashToken(req.authToken) },
+      { $setOnInsert: { expiresAt: new Date(req.authTokenExpiresAt * 1000) } },
+      { upsert: true }
+    );
+    return res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
 
 export default router;

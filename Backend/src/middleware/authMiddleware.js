@@ -1,5 +1,9 @@
 import jwt from 'jsonwebtoken';
+import { createHash } from 'node:crypto';
 import User from '../models/User.js';
+import RevokedToken from '../models/RevokedToken.js';
+
+export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
 
 // Protect routes - Verify JWT Token
 export const protect = async (req, res, next) => {
@@ -12,6 +16,9 @@ export const protect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (await RevokedToken.exists({ hash: hashToken(token) })) {
+        return res.status(401).json({ success: false, error: 'Session ended. Please sign in again.' });
+      }
 
       req.user = await User.findById(decoded.id).select('+passwordChangedAt');
       if (!req.user) {
@@ -24,8 +31,14 @@ export const protect = async (req, res, next) => {
         return res.status(401).json({ success: false, error: 'Password changed. Please sign in again.' });
       }
 
+      req.authToken = token;
+      req.authTokenExpiresAt = decoded.exp;
       next();
     } catch (error) {
+      if (!(error instanceof jwt.JsonWebTokenError)) {
+        console.error('Authentication check failed:', error.message);
+        return res.status(503).json({ success: false, error: 'Authentication is temporarily unavailable.' });
+      }
       return res.status(401).json({ success: false, error: 'Not authorized, token failed' });
     }
   }
