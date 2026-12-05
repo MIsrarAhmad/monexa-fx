@@ -126,6 +126,21 @@ export const depositApprovedTemplate = (name, amount) => {
   return baseLayout(content, `Your deposit of $${escapeHtml(amount)} USDT has been credited.`);
 };
 
+export const withdrawalIssueTemplate = (name, specificRequest, baseUrl) => {
+  const site = new URL('/', baseUrl).toString();
+  const image = new URL('/withdrawal-issue-banner.png', site).toString();
+  const content = `
+    <img src="${escapeHtml(image)}" alt="Technical maintenance illustration" width="536" style="display:block;width:100%;height:auto;border-radius:8px;margin:0 0 24px;">
+    <h1 style="${headingStyle}">Update on withdrawal processing</h1>
+    <p style="${paragraphStyle}">Dear ${escapeHtml(name)},</p>
+    <p style="${paragraphStyle}">We are currently experiencing a technical issue affecting withdrawal processing on <a href="${escapeHtml(site)}" style="color:#087e9d;">MonexaFX</a>. ${specificRequest ? 'This may affect your pending withdrawal request.' : ''}</p>
+    <div style="${highlightStyle}">Our team is working to resolve the issue. We currently estimate that this may take 2–5 days; this is an estimate, not a guaranteed completion time.</div>
+    <p style="${paragraphStyle}">We will share an update when more information is available. We apologize for the inconvenience and appreciate your patience.</p>
+    <p style="${paragraphStyle}">MonexaFX Team</p>
+  `;
+  return baseLayout(content, 'An update on withdrawal processing.');
+};
+
 export const withdrawalRequestedTemplate = (name, amount, fee, netAmount, trc20Address) => {
   const content = `
     <h1 style="${headingStyle}">Withdrawal request received</h1>

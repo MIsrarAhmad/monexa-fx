@@ -2,6 +2,7 @@
 import cron from 'node-cron';
 import { processDailyYields } from '../services/yieldService.js';
 import { processAccountReminders } from '../services/accountReminders.js';
+import { processWithdrawalIssueNotices } from '../services/withdrawalIssueNotices.js';
 
 export const initYieldCron = () => {
   cron.schedule('* * * * *', async () => {
@@ -17,6 +18,14 @@ export const initYieldCron = () => {
       await processAccountReminders();
     } catch (error) {
       console.error('Account reminder schedule failed:', error.message);
+    }
+  }, { timezone: 'UTC', noOverlap: true });
+
+  cron.schedule('* * * * *', async () => {
+    try {
+      await processWithdrawalIssueNotices();
+    } catch (error) {
+      console.error('Withdrawal issue notice schedule failed:', error.message);
     }
   }, { timezone: 'UTC', noOverlap: true });
 

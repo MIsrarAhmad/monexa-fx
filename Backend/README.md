@@ -49,6 +49,20 @@ New registrations create in-app notifications for administrator accounts;
 push delivery is best-effort and requires an enabled subscription. Approved
 KYC records are available to administrators under the Verified KYC section.
 
+Admins can preview and confirm withdrawal-issue notices only when there is an
+actual issue. The announcement option queues users whose role is `user` and
+whose KYC status is `APPROVED`; eligibility is checked again before sending.
+The withdrawal option targets only the user of the selected pending withdrawal
+and is skipped if that request is no longer pending. The notice estimates
+2–5 days without guaranteeing resolution. Neither option changes withdrawal
+status or balances. Queue creation requires MongoDB transactions (a replica set
+or sharded cluster) and delivery requires the cron worker and configured SMTP.
+The admin notice history reports notifications created, SMTP acceptance,
+unconfirmed attempts, skipped recipients, and unknown outcomes. SMTP acceptance
+does not guarantee inbox delivery, and an unconfirmed attempt may still have
+been delivered. Interrupted deliveries can become unknown and are not
+automatically retried, to avoid duplicate messages; review before resending.
+
 The backend checks reminder eligibility every five minutes and attempts at
 most one KYC and one deposit email per user per 24 hours, beginning at least
 24 hours after registration. Existing eligible users are included. Users with

@@ -1,6 +1,7 @@
 // Backend/src/routes/adminRoutes.js
 import express from 'express';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { createWithdrawalIssueNotice, getWithdrawalIssueNotice, listWithdrawalIssueNotices } from '../controllers/withdrawalIssueController.js';
 import {
   getAdminStats,
   getAdminUserOverview,
@@ -36,6 +37,9 @@ router.get('/financial-ledger/users', getAdminFinancialLedgerUsers);
 router.get('/financial-ledger/users/:userId', getAdminUserFinancialLedger);
 router.get('/referral-rankings', getAdminReferralRankings);
 router.post('/announcements', createAnnouncement);
+router.post('/withdrawal-issue-notices', createWithdrawalIssueNotice);
+router.get('/withdrawal-issue-notices', listWithdrawalIssueNotices);
+router.get('/withdrawal-issue-notices/:id', getWithdrawalIssueNotice);
 router.delete('/users/:userId', permanentlyDeleteUser);
 router.post('/users/:userId/withdrawal-unlock', reviewLegacyWithdrawalUnlock);
 router.post('/users/:userId/investment-deduction', deductUserInvestment);

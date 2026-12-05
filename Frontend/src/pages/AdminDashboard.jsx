@@ -61,6 +61,83 @@ const formatCountdown = (milliseconds) => {
   return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
 };
 
+const WithdrawalIssueDialog = ({ target, onClose }) => {
+  const queryClient = useQueryClient();
+  const storageKey = `withdrawal-issue-attempt:${target.withdrawalId || 'verified'}`;
+  const [savedAttempt] = useState(() => localStorage.getItem(storageKey));
+  const [requestId] = useState(() => savedAttempt || crypto.randomUUID());
+  const [noticeId, setNoticeId] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState('');
+  const [uncertain, setUncertain] = useState(Boolean(savedAttempt));
+  const { data: status, isError, refetch } = useQuery({
+    queryKey: ['withdrawal-issue-notice', noticeId],
+    queryFn: async () => (await axiosInstance.get(`/admin/withdrawal-issue-notices/${noticeId}`)).data.data,
+    enabled: Boolean(noticeId),
+    refetchInterval: 5000,
+  });
+  const send = useMutation({
+    mutationFn: async () => (await axiosInstance.post('/admin/withdrawal-issue-notices', {
+      requestId, ...(target.withdrawalId ? { withdrawalId: target.withdrawalId } : {}),
+    })).data.data,
+    onSuccess: (data) => {
+      localStorage.removeItem(storageKey);
+      setNoticeId(data.id);
+      setError('');
+      setUncertain(false);
+      queryClient.invalidateQueries({ queryKey: ['withdrawal-issue-notices'] });
+    },
+    onError: (err) => {
+      const unknown = !err.response || err.response.status >= 500;
+      setUncertain(unknown);
+      if (!unknown) localStorage.removeItem(storageKey);
+      setError(unknown ? 'The result is unknown. Retry this same request to check without sending a second notice.' : (err.response?.data?.error || 'Could not queue the notice.'));
+    },
+  });
+  const close = () => {
+    if (uncertain && !window.confirm('The result is unknown. Retry this request or check recent notices before sending again. Close anyway?')) return;
+    queryClient.invalidateQueries({ queryKey: ['withdrawal-issue-notices'] });
+    onClose();
+  };
+  const finished = status && status.pending === 0 && status.processing === 0;
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="issue-notice-title" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-cyan-800/60 bg-[#0b1322] p-5 sm:p-6">
+        <h2 id="issue-notice-title" className="text-lg font-bold text-white">Withdrawal technical issue notice</h2>
+        <p className="mt-2 text-sm text-cyan-200">{target.withdrawalId ? `Recipient: ${target.name} (${target.email})` : 'Recipients: all KYC-approved users'}</p>
+        <p className="mt-2 text-xs text-slate-400">This sends an account notification and an email. It does not approve, reject or block withdrawals.</p>
+        <div className="mt-4 overflow-hidden rounded-xl border border-slate-700 bg-white text-slate-800">
+          <img src="/withdrawal-issue-banner.png" alt="Technical maintenance illustration" className="w-full" />
+          <div className="space-y-3 p-4 text-sm leading-relaxed">
+            <h3 className="font-bold text-slate-900">Update on withdrawal processing</h3>
+            <p>Dear {target.name || '[User Name]'},</p>
+            <p>We are currently experiencing a technical issue affecting withdrawal processing on <a href="https://monexafx.com" target="_blank" rel="noopener noreferrer" className="text-cyan-700 underline">MonexaFX</a>. {target.withdrawalId && 'This may affect your pending withdrawal request.'}</p>
+            <p>Our team is working to resolve the issue. We currently estimate that this may take <strong>2–5 days</strong>; this is an estimate, not a guaranteed completion time.</p>
+            <p>We will share an update when more information is available. We apologize for the inconvenience and appreciate your patience.</p>
+            <p>MonexaFX Team</p>
+          </div>
+        </div>
+        <div className="mt-4 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs leading-5 text-slate-300">
+          <strong className="text-white">In-app notification:</strong> Hi {target.name || '[User Name]'}, {target.withdrawalId ? 'your withdrawal request may be affected by' : 'withdrawal processing is experiencing'} a technical issue. Estimated resolution: 2–5 days (not guaranteed). We will share updates.
+        </div>
+        {!noticeId && <label className="mt-4 flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} disabled={send.isPending} className="mt-0.5" /> I confirm there is an actual withdrawal processing issue and the estimated time is appropriate.</label>}
+        {(error || savedAttempt) && !noticeId && <p role="alert" className="mt-3 text-xs text-rose-300">{error || 'A previous attempt has an unknown result. Confirm and retry the same request; check recent notices before starting another.'}</p>}
+        {isError && <p role="alert" className="mt-3 text-xs text-rose-300">Could not load delivery status. <button type="button" onClick={() => refetch()} className="underline">Retry</button></p>}
+        {status && <div role="status" className="mt-4 rounded-xl border border-cyan-800 bg-cyan-950/30 p-3 text-xs leading-5 text-slate-200">
+          <p>{finished ? 'Processing complete' : 'Queued for background processing'} · {status.done + status.skipped + status.unknown}/{status.total} processed</p>
+          <p>Notifications created: {status.notifications} · Emails accepted by SMTP: {status.emailsAccepted}</p>
+          <p>Notifications not confirmed: {status.done - status.notifications} · Emails not confirmed: {status.done - status.emailsAccepted} · Skipped: {status.skipped} · Unknown: {status.unknown}</p>
+          <p className="text-slate-400">SMTP acceptance does not guarantee inbox delivery. Unconfirmed and unknown outcomes require review before resending.</p>
+        </div>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={close} disabled={send.isPending} className="rounded-xl border border-slate-600 px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">{noticeId ? 'Close' : 'Cancel'}</button>
+          {!noticeId && <button type="button" disabled={!confirmed || send.isPending} onClick={() => { localStorage.setItem(storageKey, requestId); send.mutate(); }} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-600 disabled:opacity-50">{send.isPending ? 'Queuing...' : uncertain ? 'Retry same request' : 'Confirm and send'}</button>}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const AdminDashboard = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -76,6 +153,13 @@ const AdminDashboard = () => {
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementMessage, setAnnouncementMessage] = useState('');
   const [isPublishingAnnouncement, setIsPublishingAnnouncement] = useState(false);
+  const [issueTarget, setIssueTarget] = useState(null);
+  const { data: issueHistory, isError: issueHistoryError, refetch: retryIssueHistory } = useQuery({
+    queryKey: ['withdrawal-issue-notices'],
+    queryFn: async () => (await axiosInstance.get('/admin/withdrawal-issue-notices')).data.data,
+    enabled: activeTab === 'announcements',
+    refetchInterval: activeTab === 'announcements' ? 10000 : false,
+  });
 
   // KYC Review States
   const [selectedKycUser, setSelectedKycUser] = useState(null);
@@ -1301,6 +1385,9 @@ const AdminDashboard = () => {
                                     <X className="w-3.5 h-3.5" />
                                     <span>{isProcessingThis ? 'Processing...' : 'Reject'}</span>
                                   </button>
+                                  <button type="button" disabled={isProcessingThis || !w.user} onClick={() => setIssueTarget({ withdrawalId: w._id, name: w.user.name, email: w.user.email })} className="mt-2 px-3 py-1.5 bg-amber-800 hover:bg-amber-700 disabled:opacity-40 text-white rounded-lg font-bold inline-flex items-center gap-1">
+                                    <AlertCircle className="w-3.5 h-3.5" /> Withdrawal issue
+                                  </button>
                                 </td>
                               </tr>
                             );
@@ -1512,6 +1599,18 @@ const AdminDashboard = () => {
               <p className="text-xs text-slate-400 mb-5">
                 This creates an inbox notification for all users. Mobile alerts require push setup and user opt-in.
               </p>
+              <div className="mb-6 rounded-xl border border-amber-800/60 bg-amber-950/20 p-4">
+                <h4 className="text-sm font-bold text-white">Withdrawal technical issue</h4>
+                <p className="mt-1 text-xs text-slate-300">Preview a personalized email and notification for KYC-approved users only.</p>
+                <button type="button" onClick={() => setIssueTarget({})} className="mt-3 rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600">Preview withdrawal issue notice</button>
+                <h5 className="mt-4 text-xs font-bold text-slate-200">Recent withdrawal notices</h5>
+                {issueHistoryError ? <p role="alert" className="mt-2 text-xs text-rose-300">Could not load notice history. <button type="button" onClick={() => retryIssueHistory()} className="underline">Retry</button></p> : !issueHistory ? <p className="mt-2 text-xs text-slate-400">Loading...</p> : issueHistory.length === 0 ? <p className="mt-2 text-xs text-slate-400">No notices yet.</p> : (
+                  <ul className="mt-2 space-y-2 text-xs text-slate-300">{issueHistory.map((notice) => (
+                    <li key={notice.id}>{new Date(notice.createdAt).toLocaleString()} · {notice.scope === 'verified' ? 'KYC-approved users' : `Request ${notice.withdrawal}`} · {notice.done + notice.skipped + notice.unknown}/{notice.total} processed · {notice.notifications} notifications · {notice.done - notice.notifications} notifications not confirmed · {notice.emailsAccepted} emails accepted · {notice.done - notice.emailsAccepted} emails not confirmed · {notice.skipped} skipped · {notice.unknown} unknown</li>
+                  ))}</ul>
+                )}
+                <p className="mt-2 text-xs text-slate-400">SMTP acceptance is not inbox delivery. Review unconfirmed and unknown outcomes before resending.</p>
+              </div>
               <form onSubmit={handlePublishAnnouncement} className="space-y-4">
                 <div>
                   <label htmlFor="announcement-title" className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -1687,6 +1786,7 @@ const AdminDashboard = () => {
       </div>
 
       {/* KYC Rejection Reason Modal */}
+      {issueTarget && <WithdrawalIssueDialog target={issueTarget} onClose={() => setIssueTarget(null)} />}
       {deductionUser && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
           <form onSubmit={submitDeduction} role="dialog" aria-modal="true" aria-labelledby="deduction-title" className="w-full max-w-lg space-y-4 rounded-2xl border border-amber-800/70 bg-[#0a101d] p-6">
