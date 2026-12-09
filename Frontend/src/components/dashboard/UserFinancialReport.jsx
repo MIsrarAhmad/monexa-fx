@@ -60,6 +60,8 @@ const UserFinancialReport = ({ report }) => {
           <ReportMetric label="Retained profit" value={formatUsdt(summary.balancesValid ? balances.profit : null)} accent="text-emerald-300" />
           <ReportMetric label="Referral balance" value={formatUsdt(summary.balancesValid ? balances.referral : null)} accent="text-amber-300" />
           <ReportMetric label="Available wallet balance" value={formatUsdt(availableBalance)} note="After pending reservations" />
+          <ReportMetric label="Earnings credited today · UTC" value={formatUsdt(summary.todayEarningsCredited)} note="Investment yield + referral credits actually recorded today" accent="text-emerald-300" />
+          <ReportMetric label="Eligible earnings · excludes investment" value={formatUsdt(withdrawal.withdrawableEarningsGross)} note="Profit + referral only; shown as requestable only when withdrawal eligibility passes" accent="text-amber-300" />
         </div>
         <div className="mt-3 rounded-xl border border-emerald-700/50 bg-emerald-950/20 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">

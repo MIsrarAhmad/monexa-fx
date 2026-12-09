@@ -303,11 +303,22 @@ test('verification token is hashed, expires and is consumed only once', async (t
     if (!stored || stored.emailVerified || stored.emailVerificationExpires <= query.emailVerificationExpires.$gt) return null;
     assert.equal(update.$set.emailVerified, true);
     stored = null;
-    return { emailVerified: true };
+    return { _id: 'verified-user', name: 'Jane Doe', email: 'jane@example.com', emailVerified: true };
   });
+  const adminNotifications = [];
+  t.mock.method(User, 'find', () => ({ select: async () => [{ _id: 'admin-id' }] }));
+  t.mock.method(Notification, 'create', async (notification) => {
+    adminNotifications.push(notification);
+    return { ...notification, _id: 'notification-id' };
+  });
+  t.mock.method(PushSubscription, 'find', async () => []);
   assert.equal((await invoke(verifyEmail, { token: 'bad' })).statusCode, 400);
   assert.equal((await invoke(verifyEmail, { token })).statusCode, 200);
+  assert.equal(adminNotifications.length, 1);
+  assert.equal(adminNotifications[0].type, 'EMAIL_VERIFIED');
+  assert.match(adminNotifications[0].message, /Jane Doe/);
   assert.equal((await invoke(verifyEmail, { token })).statusCode, 400);
+  assert.equal(adminNotifications.length, 1);
   stored = { emailVerified: false, emailVerificationToken: hash, emailVerificationExpires: new Date(0) };
   assert.equal((await invoke(verifyEmail, { token })).statusCode, 400);
 });

@@ -11,7 +11,7 @@ import { passwordResetEmailTemplate, verificationEmailTemplate } from '../utils/
 import { isValidPassword, PASSWORD_REQUIREMENTS } from '../utils/passwordPolicy.js';
 import { isValidCountryCode } from '../utils/countries.js';
 import { isValidDateOfBirth } from '../utils/dateOfBirth.js';
-import { notifyAdminsOfRegistration } from '../services/notificationService.js';
+import { notifyAdminsOfRegistration, notifyAdminsOfVerification } from '../services/notificationService.js';
 
 const createVerificationToken = () => {
   const token = crypto.randomBytes(32).toString('hex');
@@ -267,6 +267,7 @@ export const verifyEmail = async (req, res, next) => {
     if (!user) {
       return res.status(400).json({ success: false, error: 'This verification link is invalid or has expired. Please request a new one.' });
     }
+    await notifyAdminsOfVerification(user, 'email');
     return res.status(200).json({ success: true, message: 'Email verified successfully.' });
   } catch (error) {
     next(error);

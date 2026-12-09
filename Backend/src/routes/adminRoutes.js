@@ -2,6 +2,7 @@
 import express from 'express';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { createWithdrawalIssueNotice, getWithdrawalIssueNotice, listWithdrawalIssueNotices } from '../controllers/withdrawalIssueController.js';
+import { createAnnouncement, getAnnouncementDispatch, listAnnouncementDispatches } from '../controllers/announcementController.js';
 import {
   getAdminStats,
   getAdminUserOverview,
@@ -17,7 +18,6 @@ import {
   getAdminFinancialLedgerUsers,
   getAdminUserFinancialLedger,
   getAdminReferralRankings,
-  createAnnouncement,
   reviewLegacyWithdrawalUnlock,
   deductUserInvestment,
 } from '../controllers/adminController.js';
@@ -37,6 +37,8 @@ router.get('/financial-ledger/users', getAdminFinancialLedgerUsers);
 router.get('/financial-ledger/users/:userId', getAdminUserFinancialLedger);
 router.get('/referral-rankings', getAdminReferralRankings);
 router.post('/announcements', createAnnouncement);
+router.get('/announcements', listAnnouncementDispatches);
+router.get('/announcements/:id', getAnnouncementDispatch);
 router.post('/withdrawal-issue-notices', createWithdrawalIssueNotice);
 router.get('/withdrawal-issue-notices', listWithdrawalIssueNotices);
 router.get('/withdrawal-issue-notices/:id', getWithdrawalIssueNotice);

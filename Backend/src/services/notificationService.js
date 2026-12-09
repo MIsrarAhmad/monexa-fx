@@ -95,22 +95,20 @@ export const notifyAdminsOfRegistration = async (user) => {
   }
 };
 
-export const publishAnnouncement = async ({ title, message }) => {
-  const users = await User.find({ role: 'user' }).select('_id');
-  const batchSize = 50;
-  let createdCount = 0;
-
-  for (let offset = 0; offset < users.length; offset += batchSize) {
-    const batch = users.slice(offset, offset + batchSize);
-    const results = await Promise.all(batch.map((user) => notifyUser({
-      userId: user._id,
-      type: 'ANNOUNCEMENT',
-      title,
-      message,
-      url: '/dashboard-home',
+export const notifyAdminsOfVerification = async (user, verificationType) => {
+  const isKyc = verificationType === 'kyc';
+  const type = isKyc ? 'KYC_VERIFIED' : 'EMAIL_VERIFIED';
+  const title = isKyc ? 'User identity verified' : 'User email verified';
+  const message = `${user.name} (${user.email}) ${isKyc ? 'completed identity verification' : 'verified their email address'}.`;
+  try {
+    const admins = await User.find({ role: 'admin' }).select('_id');
+    const results = await Promise.all(admins.map((admin) => notifyUser({
+      userId: admin._id, type, title, message, url: '/admin',
     })));
-    createdCount += results.filter(Boolean).length;
+    if (results.some((result) => !result)) {
+      console.error(`Could not notify every admin about ${verificationType} verification for user ${user._id}.`);
+    }
+  } catch (error) {
+    console.error(`Could not notify admins about ${verificationType} verification for user ${user._id}:`, error.message);
   }
-
-  return createdCount;
 };

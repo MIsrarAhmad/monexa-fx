@@ -9,7 +9,7 @@ import SystemSettings from '../models/SystemSettings.js';
 import { MINIMUM_INITIAL_DEPOSIT, WITHDRAWAL_FEE_PERCENTAGE, WITHDRAWAL_LOCK_PROFIT_TARGET } from '../config/constants.js';
 import { generateRefCode } from '../utils/generateRefCode.js';
 import { COUNTRY_CODES, isValidCountryCode } from '../utils/countries.js';
-import { notifyUser, publishAnnouncement } from '../services/notificationService.js';
+import { notifyUser } from '../services/notificationService.js';
 import { sendResolutionTransactionEmail } from '../utils/transactionEmail.js';
 import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { DepositResolutionError, resolveDeposit } from '../services/depositResolution.js';
@@ -254,6 +254,9 @@ export const getAdminStats = async (req, res, next) => {
 
 const getUserFinancialTotals = async (userIds, currentMonthStart, now) => {
   if (!userIds.length) return new Map();
+  const currentDayStart = currentMonthStart && now
+    ? new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate()))
+    : null;
 
   const totals = await Transaction.aggregate([
     {
@@ -299,6 +302,32 @@ const getUserFinancialTotals = async (userIds, currentMonthStart, now) => {
             { $and: [
               { $eq: ['$type', 'DAILY_YIELD'] },
               { $gte: ['$createdAt', currentMonthStart] },
+              { $lte: ['$createdAt', new Date(now)] },
+            ] },
+            '$amount', 0,
+          ] } },
+        } : {}),
+        ...(currentDayStart ? {
+          todayInvestmentProfit: { $sum: { $cond: [
+            { $and: [
+              { $eq: ['$type', 'DAILY_YIELD'] },
+              { $gte: ['$createdAt', currentDayStart] },
+              { $lte: ['$createdAt', new Date(now)] },
+            ] },
+            '$amount', 0,
+          ] } },
+          todayDirectReferral: { $sum: { $cond: [
+            { $and: [
+              { $eq: ['$type', 'REFERRAL_DIRECT_BONUS'] },
+              { $gte: ['$createdAt', currentDayStart] },
+              { $lte: ['$createdAt', new Date(now)] },
+            ] },
+            '$amount', 0,
+          ] } },
+          todayPassiveReferral: { $sum: { $cond: [
+            { $and: [
+              { $eq: ['$type', 'REFERRAL_DAILY_PASSIVE'] },
+              { $gte: ['$createdAt', currentDayStart] },
               { $lte: ['$createdAt', new Date(now)] },
             ] },
             '$amount', 0,
@@ -499,7 +528,9 @@ export const getAdminUserOverview = async (req, res, next) => {
             userId: user._id,
             name: user.name,
             email: user.email,
+            emailVerified: user.emailVerified !== false,
             isKycVerified: user.kycStatus === 'APPROVED',
+            hasCompletedDeposit: (totals.depositCompletedCount || 0) > 0,
             country: isValidCountryCode(user.country) ? user.country : null,
             joinedAt: user.createdAt || null,
             totalDeposited: totals.totalDeposited || 0,
@@ -507,6 +538,10 @@ export const getAdminUserOverview = async (req, res, next) => {
             depositCounts: getTransactionCounts(totals, 'deposit'),
             withdrawalCounts: getTransactionCounts(totals, 'withdrawal'),
             totalReferralEarned: totals.totalReferralEarned || 0,
+            todayEarningsCredited: (totals.todayInvestmentProfit || 0)
+              + (totals.todayDirectReferral || 0) + (totals.todayPassiveReferral || 0),
+            withdrawableEarningsGross: withdrawalEligibility === 'ELIGIBLE'
+              ? user.profitBalance + user.referralBalance : 0,
             monthlyProfit: getMonthlyProfitForecast({
               mainBalance: user.mainBalance, profitBalance: user.profitBalance, hasWallet: user.hasWallet,
               yieldPaused: user.yieldPaused, nextYieldAt: user.nextYieldAt,
@@ -688,6 +723,8 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
           totalDirectReferral: totals.totalDirectReferral || 0,
           totalPassiveReferral: totals.totalPassiveReferral || 0,
           currentMonthDirectReferral: totals.currentMonthDirectReferral || 0,
+          todayEarningsCredited: (totals.todayInvestmentProfit || 0)
+            + (totals.todayDirectReferral || 0) + (totals.todayPassiveReferral || 0),
           totalWithdrawn: totals.totalWithdrawn || 0,
           totalPaidOut: totals.totalPaidOut || 0,
           totalWithdrawalFees: totals.totalWithdrawalFees || 0,
@@ -699,6 +736,8 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
           withdrawal: {
             eligibility: withdrawalEligibility,
             requestableGross,
+            withdrawableEarningsGross: withdrawalEligibility === 'ELIGIBLE' && balancesValid
+              ? wallet.profitBalance + wallet.referralBalance : balancesValid ? 0 : null,
             estimatedFee,
             estimatedNet: requestableGross === null ? null : Number((requestableGross - estimatedFee).toFixed(2)),
           },
@@ -1132,29 +1171,6 @@ export const processWithdrawalAction = async (req, res, next) => {
       success: true,
       message: `Withdrawal approved. Payout marked completed for net $${transaction.netAmount} USDT.`,
       data: transaction,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const createAnnouncement = async (req, res, next) => {
-  try {
-    const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
-    const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
-
-    if (title.length < 3 || title.length > 100 || message.length < 5 || message.length > 300) {
-      return res.status(400).json({
-        success: false,
-        error: 'Announcement title must be 3–100 characters and message must be 5–300 characters.',
-      });
-    }
-
-    const createdCount = await publishAnnouncement({ title, message });
-    res.status(201).json({
-      success: true,
-      message: `Announcement added to ${createdCount} user inboxes. Mobile alerts go to devices that enabled them.`,
-      data: { createdCount },
     });
   } catch (error) {
     next(error);

@@ -1,5 +1,6 @@
 // Backend/src/controllers/kycController.js
 import User from '../models/User.js';
+import { notifyAdminsOfVerification } from '../services/notificationService.js';
 import { isValidCountryCode } from '../utils/countries.js';
 
 // @desc    Submit KYC Verification Documents
@@ -125,6 +126,7 @@ export const reviewKyc = async (req, res) => {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
 
+    const newlyVerified = action === 'APPROVE' && user.kycStatus !== 'APPROVED';
     if (action === 'APPROVE') {
       user.kycStatus = 'APPROVED';
       user.kycDetails.rejectionReason = '';
@@ -138,6 +140,7 @@ export const reviewKyc = async (req, res) => {
     }
 
     await user.save();
+    if (newlyVerified) await notifyAdminsOfVerification(user, 'kyc');
 
     return res.status(200).json({
       success: true,

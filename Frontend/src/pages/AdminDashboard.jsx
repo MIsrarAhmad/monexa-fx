@@ -61,6 +61,83 @@ const formatCountdown = (milliseconds) => {
   return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
 };
 
+const AnnouncementPreviewDialog = ({ audience, title, message, onClose }) => {
+  const queryClient = useQueryClient();
+  const audienceLabel = audience === 'all' ? 'all registered users' : 'KYC-approved users';
+  const storageKey = `announcement-attempt:${audience}:${title}:${message}`;
+  const [savedAttempt] = useState(() => sessionStorage.getItem(storageKey));
+  const [requestId] = useState(() => savedAttempt || crypto.randomUUID());
+  const [confirmed, setConfirmed] = useState(false);
+  const [dispatchId, setDispatchId] = useState('');
+  const [error, setError] = useState('');
+  const [uncertain, setUncertain] = useState(Boolean(savedAttempt));
+  const { data: status, isError, refetch } = useQuery({
+    queryKey: ['announcement-dispatch', dispatchId],
+    queryFn: async () => (await axiosInstance.get(`/admin/announcements/${dispatchId}`)).data.data,
+    enabled: Boolean(dispatchId),
+    refetchInterval: 5000,
+  });
+  const send = useMutation({
+    mutationFn: async () => (await axiosInstance.post('/admin/announcements', {
+      requestId, audience, title, message,
+    })).data,
+    onSuccess: (response) => {
+      sessionStorage.removeItem(storageKey);
+      setDispatchId(response.data.id);
+      setError('');
+      setUncertain(false);
+      queryClient.invalidateQueries({ queryKey: ['announcement-dispatches'] });
+    },
+    onError: (requestError) => {
+      const unknown = !requestError.response || requestError.response.status >= 500;
+      setUncertain(unknown);
+      if (!unknown) sessionStorage.removeItem(storageKey);
+      setError(unknown
+        ? 'The result is unknown. Retry this same request to check without creating a duplicate announcement.'
+        : (requestError.response?.data?.error || 'Could not queue the announcement.'));
+    },
+  });
+  const close = () => {
+    if (uncertain && !window.confirm('The result is unknown. Retry the same request or check recent announcements before starting another. Close anyway?')) return;
+    queryClient.invalidateQueries({ queryKey: ['announcement-dispatches'] });
+    onClose();
+  };
+  const finished = status && status.pending === 0 && status.processing === 0;
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="announcement-preview-title" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-cyan-800/60 bg-[#0b1322] p-5 sm:p-6">
+        <h2 id="announcement-preview-title" className="text-lg font-bold text-white">Preview announcement</h2>
+        <p className="mt-2 text-sm text-cyan-200">Recipients: {audienceLabel}</p>
+        <p className="mt-2 text-xs text-slate-400">After confirmation, this queues a MonexaFX inbox notification and email for each selected account. Mobile push depends on device setup. Email receipt is not guaranteed.</p>
+        <div className="mt-4 rounded-xl border border-slate-700 bg-white p-5 text-slate-800">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-700">EMAIL PREVIEW · MONEXAFX</p>
+          <h3 className="mt-3 text-lg font-bold">{title}</h3>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">{message}</p>
+          <p className="mt-4 text-xs text-slate-500">Open MonexaFX to view your account.</p>
+        </div>
+        <div className="mt-3 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs text-slate-300">
+          <strong className="text-white">IN-APP NOTIFICATION</strong>
+          <p className="mt-1 break-words">{message}</p>
+        </div>
+        {!dispatchId && <label className="mt-4 flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} disabled={send.isPending} className="mt-0.5" /> I checked the message and recipient group and authorize sending this announcement.</label>}
+        {(error || savedAttempt) && !dispatchId && <p role="alert" className="mt-3 text-xs text-rose-300">{error || 'A previous attempt has an unknown result. Confirm and retry the same request; check recent announcements before starting a new one.'}</p>}
+        {isError && <p role="alert" className="mt-3 text-xs text-rose-300">Could not load delivery status. <button type="button" onClick={() => refetch()} className="underline">Retry</button></p>}
+        {status && <div role="status" className="mt-4 rounded-xl border border-cyan-800 bg-cyan-950/30 p-3 text-xs leading-5 text-slate-200">
+          <p>{finished ? 'Processing complete' : 'Queued for background processing'} · {status.done + status.skipped + status.unknown}/{status.total} processed</p>
+          <p>Notifications created: {status.notifications} · Emails accepted by SMTP: {status.emailsAccepted}</p>
+          <p>Notifications not confirmed: {status.done - status.notifications} · Emails not confirmed: {status.done - status.emailsAccepted} · Skipped: {status.skipped} · Unknown: {status.unknown}</p>
+          <p className="text-slate-400">SMTP acceptance does not guarantee inbox delivery. Review unconfirmed and unknown outcomes before resending.</p>
+        </div>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={close} disabled={send.isPending} className="rounded-xl border border-slate-600 px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">{dispatchId ? 'Close' : 'Cancel'}</button>
+          {!dispatchId && <button type="button" disabled={!confirmed || send.isPending} onClick={() => { sessionStorage.setItem(storageKey, requestId); send.mutate(); }} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-600 disabled:opacity-50">{send.isPending ? 'Queuing...' : uncertain ? 'Retry same request' : 'Confirm and send'}</button>}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const WithdrawalIssueDialog = ({ target, onClose }) => {
   const queryClient = useQueryClient();
   const storageKey = `withdrawal-issue-attempt:${target.withdrawalId || 'verified'}`;
@@ -152,11 +229,17 @@ const AdminDashboard = () => {
   const [processingId, setProcessingId] = useState(null);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementMessage, setAnnouncementMessage] = useState('');
-  const [isPublishingAnnouncement, setIsPublishingAnnouncement] = useState(false);
+  const [announcementPreviewAudience, setAnnouncementPreviewAudience] = useState('');
   const [issueTarget, setIssueTarget] = useState(null);
   const { data: issueHistory, isError: issueHistoryError, refetch: retryIssueHistory } = useQuery({
     queryKey: ['withdrawal-issue-notices'],
     queryFn: async () => (await axiosInstance.get('/admin/withdrawal-issue-notices')).data.data,
+    enabled: activeTab === 'announcements',
+    refetchInterval: activeTab === 'announcements' ? 10000 : false,
+  });
+  const { data: announcementHistory, isError: announcementHistoryError, refetch: retryAnnouncementHistory } = useQuery({
+    queryKey: ['announcement-dispatches'],
+    queryFn: async () => (await axiosInstance.get('/admin/announcements')).data.data,
     enabled: activeTab === 'announcements',
     refetchInterval: activeTab === 'announcements' ? 10000 : false,
   });
@@ -455,26 +538,6 @@ const AdminDashboard = () => {
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3500);
-  };
-
-  const handlePublishAnnouncement = async (event) => {
-    event.preventDefault();
-    if (!window.confirm('Send this announcement to every user inbox and enabled mobile device?')) return;
-
-    setIsPublishingAnnouncement(true);
-    try {
-      const response = await axiosInstance.post('/admin/announcements', {
-        title: announcementTitle.trim(),
-        message: announcementMessage.trim(),
-      });
-      showToast(response.data.message);
-      setAnnouncementTitle('');
-      setAnnouncementMessage('');
-    } catch (error) {
-      showToast(error.response?.data?.error || 'Could not publish the announcement.');
-    } finally {
-      setIsPublishingAnnouncement(false);
-    }
   };
 
   const handleCopyAdminReferralCode = async () => {
@@ -1458,7 +1521,7 @@ const AdminDashboard = () => {
               </p>
               <p className="mb-2 text-xs text-slate-500 sm:hidden">Swipe horizontally to see all financial columns.</p>
               <div className="overflow-x-auto" role="region" aria-label="User financial overview table" tabIndex={0}>
-                <table className="w-full min-w-[1440px] text-left border-collapse text-xs">
+                <table className="w-full min-w-[1660px] text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400">
                       <th className="py-3 px-3">Name & Email</th>
@@ -1468,6 +1531,8 @@ const AdminDashboard = () => {
                       <th className="py-3 px-3">Current principal</th>
                       <th className="py-3 px-3">Wallet balance</th>
                       <th className="py-3 px-3">Requestable gross</th>
+                      <th className="py-3 px-3">Earnings credited today · UTC</th>
+                      <th className="py-3 px-3">Eligible earnings · excl. investment</th>
                       <th className="py-3 px-3">Referral earned</th>
                       <th className="py-3 px-3">Status</th>
                       <th className="py-3 px-3 text-right">Principal shortfall to $300</th>
@@ -1477,15 +1542,15 @@ const AdminDashboard = () => {
                   <tbody className="divide-y divide-slate-800/60">
                     {loadingUserOverview ? (
                       <tr>
-                        <td colSpan={11} className="py-4 text-center text-slate-500">
+                        <td colSpan={13} className="py-4 text-center text-slate-500">
                           Loading user directory...
                         </td>
                       </tr>
                     ) : userOverviewError ? (
-                      <tr><td colSpan={11} role="alert" className="py-4 text-center text-rose-400">Could not load user financial overview.</td></tr>
+                      <tr><td colSpan={13} role="alert" className="py-4 text-center text-rose-400">Could not load user financial overview.</td></tr>
                     ) : overviewUsers.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="py-4 text-center text-slate-500">
+                        <td colSpan={13} className="py-4 text-center text-slate-500">
                           No users matched your search or filter criteria.
                         </td>
                       </tr>
@@ -1495,9 +1560,21 @@ const AdminDashboard = () => {
                           <td className="py-3 px-3">
                             <div className="flex items-center gap-1.5 font-bold text-white">
                               <span>{u.name}</span>
+                              <span
+                                role="img"
+                                aria-label={u.emailVerified ? 'Email verified' : 'Email not verified'}
+                                title={u.emailVerified ? 'Email verified' : 'Email not verified'}
+                                className={`h-2.5 w-2.5 rounded-full border ${u.emailVerified ? 'border-amber-300 bg-amber-400' : 'border-rose-300 bg-rose-500'}`}
+                              />
                               {u.isKycVerified === true && (
                                 <span role="img" aria-label="KYC verified" title="KYC verified">
                                   <CheckCircle className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                                </span>
+                              )}
+                              {u.hasCompletedDeposit === true && (
+                                <span role="img" aria-label="Completed deposit recorded" title="Completed deposit recorded" className="inline-flex items-center text-cyan-300">
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <Check className="-ml-2 h-3.5 w-3.5" aria-hidden="true" />
                                 </span>
                               )}
                             </div>
@@ -1512,6 +1589,11 @@ const AdminDashboard = () => {
                           <td className="py-3 px-3 font-bold text-emerald-400">
                             {formatUsdt(u.requestableGross)}
                             <div className="mt-1 text-[10px] font-normal text-slate-400">{withdrawalEligibilityLabel[u.withdrawalEligibility] || 'Unknown'}</div>
+                          </td>
+                          <td className="py-3 px-3 font-bold text-emerald-300">{formatUsdt(u.todayEarningsCredited)}</td>
+                          <td className="py-3 px-3 font-bold text-amber-300">
+                            {formatUsdt(u.withdrawableEarningsGross)}
+                            <div className="mt-1 text-[10px] font-normal text-slate-400">Eligible profit + referral only</div>
                           </td>
                           <td className="py-3 px-3 text-amber-300">{formatUsdt(u.totalReferralEarned)}</td>
                           <td className="py-3 px-3">
@@ -1597,7 +1679,7 @@ const AdminDashboard = () => {
                 <Megaphone className="w-5 h-5 text-amber-400" /> Send a website update
               </h3>
               <p className="text-xs text-slate-400 mb-5">
-                This creates an inbox notification for all users. Mobile alerts require push setup and user opt-in.
+                Choose which registered accounts receive an inbox notification and email. Optional mobile push also requires an enabled device.
               </p>
               <div className="mb-6 rounded-xl border border-amber-800/60 bg-amber-950/20 p-4">
                 <h4 className="text-sm font-bold text-white">Withdrawal technical issue</h4>
@@ -1611,7 +1693,7 @@ const AdminDashboard = () => {
                 )}
                 <p className="mt-2 text-xs text-slate-400">SMTP acceptance is not inbox delivery. Review unconfirmed and unknown outcomes before resending.</p>
               </div>
-              <form onSubmit={handlePublishAnnouncement} className="space-y-4">
+              <div className="space-y-4">
                 <div>
                   <label htmlFor="announcement-title" className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Notification title
@@ -1644,14 +1726,38 @@ const AdminDashboard = () => {
                   />
                   <p className="text-right text-[10px] text-slate-500 mt-1">{announcementMessage.length}/300</p>
                 </div>
-                <button
-                  type="submit"
-                  disabled={isPublishingAnnouncement}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs disabled:opacity-50"
-                >
-                  {isPublishingAnnouncement ? 'Sending...' : 'Send to all users'}
-                </button>
-              </form>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={announcementTitle.trim().length < 3 || announcementMessage.trim().length < 5}
+                    onClick={() => setAnnouncementPreviewAudience('all')}
+                    className="rounded-xl bg-cyan-700 px-4 py-3 text-xs font-bold text-white transition hover:bg-cyan-600 disabled:opacity-50"
+                  >
+                    Preview · all registered users
+                  </button>
+                  <button
+                    type="button"
+                    disabled={announcementTitle.trim().length < 3 || announcementMessage.trim().length < 5}
+                    onClick={() => setAnnouncementPreviewAudience('kyc_approved')}
+                    className="rounded-xl bg-emerald-700 px-4 py-3 text-xs font-bold text-white transition hover:bg-emerald-600 disabled:opacity-50"
+                  >
+                    Preview · KYC-approved users
+                  </button>
+                </div>
+              </div>
+              <div className="mt-6 border-t border-slate-800 pt-4">
+                <h4 className="text-xs font-bold text-slate-200">Recent announcements</h4>
+                {announcementHistoryError ? <p role="alert" className="mt-2 text-xs text-rose-300">Could not load announcement history. <button type="button" onClick={() => retryAnnouncementHistory()} className="underline">Retry</button></p> : !announcementHistory ? <p className="mt-2 text-xs text-slate-400">Loading...</p> : announcementHistory.length === 0 ? <p className="mt-2 text-xs text-slate-400">No announcements sent yet.</p> : (
+                  <ul className="mt-2 space-y-3 text-xs text-slate-300">{announcementHistory.map((dispatch) => (
+                    <li key={dispatch.id} className="rounded-lg border border-slate-800 p-3">
+                      <p className="font-semibold text-white">{dispatch.title}</p>
+                      <p className="mt-1 text-slate-400">{new Date(dispatch.createdAt).toLocaleString()} · {dispatch.audience === 'all' ? 'All registered users' : 'KYC-approved users'} · {dispatch.done + dispatch.skipped + dispatch.unknown}/{dispatch.total} processed</p>
+                      <p className="mt-1">Notifications: {dispatch.notifications} · Emails accepted: {dispatch.emailsAccepted} · Notifications not confirmed: {dispatch.done - dispatch.notifications} · Emails not confirmed: {dispatch.done - dispatch.emailsAccepted} · Skipped: {dispatch.skipped} · Unknown: {dispatch.unknown}</p>
+                    </li>
+                  ))}</ul>
+                )}
+                <p className="mt-2 text-[10px] text-slate-500">SMTP acceptance does not guarantee inbox delivery. Review unconfirmed and unknown outcomes before retrying.</p>
+              </div>
             </section>
           )}
 
@@ -1787,6 +1893,15 @@ const AdminDashboard = () => {
 
       {/* KYC Rejection Reason Modal */}
       {issueTarget && <WithdrawalIssueDialog target={issueTarget} onClose={() => setIssueTarget(null)} />}
+      {announcementPreviewAudience && (
+        <AnnouncementPreviewDialog
+          key={`${announcementPreviewAudience}:${announcementTitle}:${announcementMessage}`}
+          audience={announcementPreviewAudience}
+          title={announcementTitle.trim()}
+          message={announcementMessage.trim()}
+          onClose={() => setAnnouncementPreviewAudience('')}
+        />
+      )}
       {deductionUser && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
           <form onSubmit={submitDeduction} role="dialog" aria-modal="true" aria-labelledby="deduction-title" className="w-full max-w-lg space-y-4 rounded-2xl border border-amber-800/70 bg-[#0a101d] p-6">

@@ -24,6 +24,8 @@ const notificationSchema = new mongoose.Schema(
         'ANNOUNCEMENT',
         'INVESTMENT_DEDUCTION',
         'NEW_REGISTRATION',
+        'EMAIL_VERIFIED',
+        'KYC_VERIFIED',
       ],
       required: true,
     },

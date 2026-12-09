@@ -32,22 +32,23 @@ test('overview returns page-scoped financial totals and no sensitive user or wal
     users: [{
       _id: id, name: 'Jane', email: 'jane@example.com', country: 'GB', createdAt: new Date('2024-01-01'),
       mainBalance: 125, profitBalance: 20, referralBalance: 5, status: 'BELOW_THRESHOLD',
-      kycStatus: 'APPROVED', hasWallet: true, unwithdrawnProfitCounter: 50,
+      kycStatus: 'APPROVED', emailVerified: true, hasWallet: true, unwithdrawnProfitCounter: 50,
       password: 'secret', kycDetails: { documentNumber: 'private' },
     }],
   }]);
   const transactions = t.mock.method(Transaction, 'aggregate', async () => [{
     _id: id, totalDeposited: 500, totalWithdrawn: 120, totalReferralEarned: 75, currentMonthProfit: 12,
+    todayInvestmentProfit: 10, todayDirectReferral: 4, todayPassiveReferral: 2,
     depositCompletedCount: 2, depositPendingCount: 1, withdrawalCompletedCount: 1, withdrawalRejectedCount: 2,
   }]);
 
   const data = await invoke(getAdminUserOverview, { page: '2', search: 'Jane.*', status: 'BELOW_THRESHOLD' });
   assert.deepEqual(data.users, [{
-    userId: id, name: 'Jane', email: 'jane@example.com', isKycVerified: true, country: 'GB',
+    userId: id, name: 'Jane', email: 'jane@example.com', emailVerified: true, isKycVerified: true, hasCompletedDeposit: true, country: 'GB',
     joinedAt: new Date('2024-01-01'), totalDeposited: 500, totalWithdrawn: 120,
     depositCounts: { pending: 1, approved: 0, completed: 2, rejected: 0 },
     withdrawalCounts: { pending: 0, approved: 0, completed: 1, rejected: 2 },
-    totalReferralEarned: 75,
+    totalReferralEarned: 75, todayEarningsCredited: 16, withdrawableEarningsGross: 25,
     monthlyProfit: {
       status: 'AVAILABLE',
       current: { month: '2026-01', credited: 12, estimatedTotal: 12 },
@@ -79,6 +80,11 @@ test('overview returns page-scoped financial totals and no sensitive user or wal
   assert.deepEqual(grouped.currentMonthProfit.$sum.$cond[0].$and, [
     { $eq: ['$type', 'DAILY_YIELD'] },
     { $gte: ['$createdAt', new Date('2026-01-01T00:00:00Z')] },
+    { $lte: ['$createdAt', new Date(now)] },
+  ]);
+  assert.deepEqual(grouped.todayDirectReferral.$sum.$cond[0].$and, [
+    { $eq: ['$type', 'REFERRAL_DIRECT_BONUS'] },
+    { $gte: ['$createdAt', new Date('2026-01-15T00:00:00Z')] },
     { $lte: ['$createdAt', new Date(now)] },
   ]);
 });
@@ -221,7 +227,9 @@ test('selected user report separates referral earnings, forecasts and withdrawal
   assert.deepEqual(grouped.totalDirectReferral.$sum.$cond[0], { $eq: ['$type', 'REFERRAL_DIRECT_BONUS'] });
   assert.deepEqual(grouped.totalPassiveReferral.$sum.$cond[0], { $eq: ['$type', 'REFERRAL_DAILY_PASSIVE'] });
   assert.ok(grouped.currentMonthDirectReferral && grouped.currentMonthPassiveReferral);
-  assert.deepEqual(report.summary.withdrawal, { eligibility: 'ELIGIBLE', requestableGross: 360, estimatedFee: 72, estimatedNet: 288 });
+  assert.deepEqual(report.summary.withdrawal, {
+    eligibility: 'ELIGIBLE', requestableGross: 360, withdrawableEarningsGross: 60, estimatedFee: 72, estimatedNet: 288,
+  });
   assert.equal(report.summary.totalDirectReferral, 50);
   assert.equal(report.summary.totalPassiveReferral, 1.2);
   assert.equal(report.summary.withdrawalPendingAmount, 10);
@@ -294,6 +302,27 @@ test('overview marks only approved KYC as verified', async (t) => {
   t.mock.method(Transaction, 'aggregate', async () => []);
   const data = await invoke(getAdminUserOverview);
   assert.deepEqual(data.users.map((user) => user.isKycVerified), [true, false, false, false, false]);
+  assert.ok(data.users.every((user) => user.emailVerified && !user.hasCompletedDeposit));
+});
+
+test('overview distinguishes an unverified email and includes only completed deposits', async (t) => {
+  const ids = Array.from({ length: 2 }, () => new mongoose.Types.ObjectId());
+  t.mock.method(User, 'aggregate', async () => [{
+    count: [{ total: 2 }],
+    users: ids.map((_id, index) => ({
+      _id, name: 'User', email: 'user@example.com', emailVerified: index !== 0,
+      mainBalance: 0, profitBalance: 0, referralBalance: 0, status: 'UNINVESTED',
+      hasWallet: true, kycStatus: 'APPROVED',
+    })),
+  }]);
+  t.mock.method(Transaction, 'aggregate', async () => [
+    { _id: ids[0], depositCompletedCount: 0 },
+    { _id: ids[1], depositCompletedCount: 1 },
+  ]);
+  const data = await invoke(getAdminUserOverview);
+  assert.deepEqual(data.users.map(({ emailVerified, hasCompletedDeposit }) => [emailVerified, hasCompletedDeposit]), [
+    [false, false], [true, true],
+  ]);
 });
 
 test('empty overview returns pagination without querying transaction totals', async (t) => {

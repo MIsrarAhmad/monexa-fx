@@ -141,6 +141,17 @@ export const withdrawalIssueTemplate = (name, specificRequest, baseUrl) => {
   return baseLayout(content, 'An update on withdrawal processing.');
 };
 
+export const announcementEmailTemplate = (title, message, baseUrl = 'https://monexafx.com') => {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message).replace(/\r?\n/g, '<br>');
+  const content = `
+    <h1 style="${headingStyle}">${safeTitle}</h1>
+    <p style="${paragraphStyle}">${safeMessage}</p>
+    <p style="${paragraphStyle}">Open <a href="${escapeHtml(new URL('/', baseUrl).toString())}" style="color:#087e9d;">MonexaFX</a> to view your account.</p>
+  `;
+  return baseLayout(content, safeTitle);
+};
+
 export const withdrawalRequestedTemplate = (name, amount, fee, netAmount, trc20Address) => {
   const content = `
     <h1 style="${headingStyle}">Withdrawal request received</h1>

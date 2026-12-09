@@ -11,7 +11,7 @@ import Wallet from '../models/Wallet.js';
 import Notification from '../models/Notification.js';
 import PushSubscription from '../models/PushSubscription.js';
 import { processAccountReminders } from '../services/accountReminders.js';
-import { notifyAdminsOfRegistration } from '../services/notificationService.js';
+import { notifyAdminsOfRegistration, notifyAdminsOfVerification } from '../services/notificationService.js';
 import { getVerifiedKycs } from '../controllers/kycController.js';
 import { depositReminderTemplate, kycReminderTemplate } from '../utils/emailTemplates.js';
 import kycRoutes from '../routes/kycRoutes.js';
@@ -25,6 +25,19 @@ test('registration notifies each administrator without including private registr
   assert.deepEqual(notifications.map((entry) => entry.user), ['admin1', 'admin2']);
   assert.ok(notifications.every((entry) => entry.type === 'NEW_REGISTRATION' && entry.message.includes('new@example.invalid')));
   assert.ok(notifications.every((entry) => entry.url === '/admin'));
+});
+
+test('email and KYC verification notify admins with the affected user identity', async (t) => {
+  t.mock.method(User, 'find', () => ({ select: async () => [{ _id: 'admin1' }, { _id: 'admin2' }] }));
+  const notifications = [];
+  t.mock.method(Notification, 'create', async (data) => { notifications.push(data); return { ...data, _id: 'notification' }; });
+  t.mock.method(PushSubscription, 'find', async () => []);
+  const verifiedUser = { _id: 'user1', name: 'Verified User', email: 'verified@example.invalid' };
+  await notifyAdminsOfVerification(verifiedUser, 'email');
+  await notifyAdminsOfVerification(verifiedUser, 'kyc');
+  assert.deepEqual(notifications.map(({ type }) => type), ['EMAIL_VERIFIED', 'EMAIL_VERIFIED', 'KYC_VERIFIED', 'KYC_VERIFIED']);
+  assert.ok(notifications.every((item) => item.message.includes('Verified User') && item.message.includes(verifiedUser.email)));
+  assert.ok(notifications.every((item) => item.url === '/admin'));
 });
 
 test('reminders claim once per 24 hours and use the correct pending messages', async (t) => {

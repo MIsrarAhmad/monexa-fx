@@ -3,6 +3,7 @@ import cron from 'node-cron';
 import { processDailyYields } from '../services/yieldService.js';
 import { processAccountReminders } from '../services/accountReminders.js';
 import { processWithdrawalIssueNotices } from '../services/withdrawalIssueNotices.js';
+import { processAnnouncementDispatches } from '../services/announcementDispatches.js';
 
 export const initYieldCron = () => {
   cron.schedule('* * * * *', async () => {
@@ -10,6 +11,14 @@ export const initYieldCron = () => {
       await processDailyYields();
     } catch (error) {
       console.error('Yield and referral schedule failed:', error.message);
+    }
+  }, { timezone: 'UTC', noOverlap: true });
+
+  cron.schedule('* * * * *', async () => {
+    try {
+      await processAnnouncementDispatches();
+    } catch (error) {
+      console.error('Announcement delivery schedule failed:', error.message);
     }
   }, { timezone: 'UTC', noOverlap: true });
 
