@@ -188,12 +188,13 @@ const UserDashboard = () => {
           {/* 4 Core Financial Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <StatCard
-              title="Total Investment"
-              value={`$${mainBalance.toFixed(2)}`}
+              title="Withdrawable Balance"
+              value={`$${totalWithdrawable.toFixed(2)}`}
               unit="USDT"
-              icon={Vault}
-              subText="Capital Locked"
-              badgeText="Active"
+              icon={Wallet}
+              subText="Available to Withdraw"
+              badgeText="Ready"
+              highlight
             />
             <StatCard
               title="Profit Earnings"
@@ -214,13 +215,12 @@ const UserDashboard = () => {
               accentColor="blue"
             />
             <StatCard
-              title="Withdrawable Balance"
-              value={`$${totalWithdrawable.toFixed(2)}`}
+              title="Total Investment"
+              value={`$${mainBalance.toFixed(2)}`}
               unit="USDT"
-              icon={Wallet}
-              subText="Available to Withdraw"
-              badgeText="Ready"
-              highlight
+              icon={Vault}
+              subText="Capital Locked"
+              badgeText="Active"
             />
           </div>
 
