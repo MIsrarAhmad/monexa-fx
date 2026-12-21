@@ -16,6 +16,7 @@ const VerifyEmail = () => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [verified, setVerified] = useState(false);
 
   const verify = async () => {
     setLoading(true);
@@ -24,6 +25,7 @@ const VerifyEmail = () => {
       await axiosInstance.post('/auth/verify-email', { token });
       await queryClient.invalidateQueries({ queryKey: ['email-verification'] });
       setMessage('Email verified successfully. Return to your dashboard or sign in to continue.');
+      setVerified(true);
       navigate('/verify-email', { replace: true, state: { email } });
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Could not verify your email. Please try again.');
@@ -53,7 +55,7 @@ const VerifyEmail = () => {
         <div className="text-center mb-6">
           <MailCheck className="w-10 h-10 text-cyan-400 mx-auto mb-3" aria-hidden="true" />
           <h1 className="text-2xl font-extrabold text-white">Verify your email</h1>
-          <p className="text-sm text-slate-400 mt-2">You can sign in now. Confirm your email before depositing or withdrawing.</p>
+          <p className="text-sm text-slate-400 mt-2">{token ? 'Confirm your email address to continue.' : 'You can sign in now. Confirm your email before depositing or withdrawing.'}</p>
         </div>
         {error && (
           <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-300 text-xs flex items-center gap-2">
@@ -62,20 +64,27 @@ const VerifyEmail = () => {
         )}
         {message && <div role="status" className="mb-4 p-3 rounded-xl bg-cyan-950/40 border border-cyan-800 text-cyan-200 text-sm">{message}</div>}
         {token && (
-          <button type="button" onClick={verify} disabled={loading} className="w-full btn-neon-primary py-3 rounded-xl font-bold text-sm mb-5 disabled:opacity-50">
-            {loading ? 'Please wait...' : 'Confirm email address'}
-          </button>
+          <>
+            <button type="button" onClick={verify} disabled={loading} className="w-full btn-neon-primary py-3 rounded-xl font-bold text-sm disabled:opacity-50">
+              {loading ? 'Please wait...' : 'Confirm email address'}
+            </button>
+            {error && <Link to="/verify-email" replace state={{ email }} onClick={() => setError('')} className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">Request a new verification link</Link>}
+          </>
         )}
-        <form onSubmit={resend} className="space-y-3">
-          <label htmlFor="verification-email" className="block text-xs font-semibold text-slate-300">Need a new link? Enter your email address.</label>
-          <input id="verification-email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none" />
-          <button type="submit" disabled={loading} className="w-full btn-neon-outline py-3 rounded-xl font-bold text-sm disabled:opacity-50">
-            {loading ? 'Please wait...' : 'Send verification email'}
-          </button>
-        </form>
-        <p className="text-xs text-slate-400 mt-4">Check that your address is correct, then look in your Inbox and Spam or Junk folder. Use the newest link; it expires after 24 hours.</p>
-        {user && <Link to="/profile" className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">Update your email in profile</Link>}
-        <Link to={user ? (user.role === 'admin' ? '/admin' : '/dashboard-home') : '/login'} className="block text-center text-xs text-cyan-400 font-bold mt-6 hover:underline">{user ? 'Return to dashboard' : 'Sign in now'}</Link>
+        {!token && !verified && (
+          <>
+            <form onSubmit={resend} className="space-y-3">
+              <label htmlFor="verification-email" className="block text-xs font-semibold text-slate-300">Enter your email address to request a verification link.</label>
+              <input id="verification-email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none" />
+              <button type="submit" disabled={loading} className="w-full btn-neon-outline py-3 rounded-xl font-bold text-sm disabled:opacity-50">
+                {loading ? 'Please wait...' : 'Send verification email'}
+              </button>
+            </form>
+            <p className="text-xs text-slate-400 mt-4">After requesting a link, check your Inbox and Spam or Junk folder. Use the newest link; it expires after 24 hours.</p>
+            {user && <Link to="/profile" className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">Update your email in profile</Link>}
+          </>
+        )}
+        {!token && <Link to={user ? (user.role === 'admin' ? '/admin' : '/dashboard-home') : '/login'} className="block text-center text-xs text-cyan-400 font-bold mt-6 hover:underline">{user ? 'Return to dashboard' : 'Sign in now'}</Link>}
       </div>
     </div>
   );

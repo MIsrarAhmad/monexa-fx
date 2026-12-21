@@ -112,8 +112,8 @@ test('registration stores normalized data and resolves the required referral', a
   const previousSmtpUser = process.env.SMTP_USER;
   const previousSmtpPass = process.env.SMTP_PASS;
   process.env.JWT_SECRET = 'test-secret';
-  delete process.env.SMTP_USER;
-  delete process.env.SMTP_PASS;
+  process.env.SMTP_USER = 'smtp-test';
+  process.env.SMTP_PASS = 'smtp-test';
   t.after(() => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
@@ -124,6 +124,7 @@ test('registration stores normalized data and resolves the required referral', a
   });
 
   const referrer = { _id: 'referrer-id', role: 'user' };
+  const transport = t.mock.method(nodemailer, 'createTransport', () => ({ sendMail: async () => ({ messageId: 'test' }) }));
   const find = t.mock.method(User, 'findOne', async (query) => {
     if (query.email) return null;
     return query.$or[0].referralCode === 'INVITER' ? referrer : null;
@@ -151,7 +152,9 @@ test('registration stores normalized data and resolves the required referral', a
   assert.equal(saved.referredBy, referrer._id);
   assert.equal(await bcrypt.compare(validRegistration.password, saved.password), true);
   assert.equal(saved.emailVerified, false);
-  assert.match(saved.emailVerificationToken, /^[a-f0-9]{64}$/);
+  assert.equal(saved.emailVerificationToken, undefined);
+  assert.equal(saved.emailVerificationExpires, undefined);
+  assert.equal(transport.mock.callCount(), 0);
   assert.equal(res.body.data.verificationRequired, true);
   assert.equal(res.body.data.verificationEmailSent, false);
   assert.equal(res.body.data.token, undefined);

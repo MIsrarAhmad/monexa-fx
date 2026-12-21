@@ -18,13 +18,14 @@
 `{ "success": true, "data": { "countries": ["AD", "AE", "..."] } }`.
 The array contains the complete list used by registration validation.
 
-New registrations receive an email verification link valid for 24 hours.
+New registrations do not automatically receive a verification email.
 `POST /api/auth/register` returns `verificationRequired`, `verificationEmailSent`,
-and `email`, but does not issue a session token. If email delivery fails, the
-account is still created and the response explicitly reports that delivery
+and `email`, but does not issue a session token; `verificationEmailSent` is false.
+Users request a verification email when ready. Each link is valid for 24 hours.
+If requested email delivery fails or times out, the response reports that delivery
 could not be confirmed. A slow SMTP delivery may still arrive afterwards.
 `POST /api/auth/verify-email` accepts `{ "token": "..." }` and consumes the
-link once. `POST /api/auth/resend-verification` accepts `{ "email": "..." }`,
+link once after the user confirms it. `POST /api/auth/resend-verification` accepts `{ "email": "..." }`,
 rotates the token, and is rate limited. Unverified users can sign in and use
 their dashboard, but cannot submit deposits or withdrawals or create a test
 checkout until their email is verified. Admin sign-in still requires verification.

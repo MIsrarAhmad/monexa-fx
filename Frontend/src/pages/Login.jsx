@@ -171,7 +171,7 @@ const Login = () => {
         {/* Footer Navigation */}
         <div className="mt-6 pt-5 border-t border-slate-800 text-center text-xs text-slate-400">
           <Link to="/verify-email" className="block text-cyan-400 font-bold hover:underline mb-3">
-            Resend verification email
+            Request verification email
           </Link>
           Don't have an account yet?{' '}
           <Link to="/register" className="text-cyan-400 font-bold hover:underline">

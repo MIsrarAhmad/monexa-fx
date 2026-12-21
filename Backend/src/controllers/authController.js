@@ -133,7 +133,6 @@ export const registerUser = async (req, res, next) => {
       });
     }
 
-    const verification = createVerificationToken();
     const user = await User.create({
       name: name.trim(),
       fatherName: fatherName.trim(),
@@ -142,8 +141,6 @@ export const registerUser = async (req, res, next) => {
       country,
       email: normalizedEmail,
       emailVerified: false,
-      emailVerificationToken: verification.hash,
-      emailVerificationExpires: verification.expires,
       password: hashedPassword,
       referralCode: newRefCode,
       referredBy: referrerUser ? referrerUser._id : null,
@@ -167,13 +164,10 @@ export const registerUser = async (req, res, next) => {
     }
 
     await notifyAdminsOfRegistration(user);
-    const emailSent = await sendVerificationEmail(user, verification.token);
     res.status(201).json({
       success: true,
-      message: emailSent
-        ? 'Registration successful. You can sign in now. Verify your email before depositing or withdrawing.'
-        : 'Account created. You can sign in now, but email delivery could not be confirmed. Request another link if it does not arrive.',
-      data: { email: user.email, verificationRequired: true, verificationEmailSent: emailSent },
+      message: 'Registration successful. You can sign in now. Request email verification before depositing or withdrawing.',
+      data: { email: user.email, verificationRequired: true, verificationEmailSent: false },
     });
   } catch (error) {
     next(error);

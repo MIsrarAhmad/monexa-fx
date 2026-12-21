@@ -22,9 +22,9 @@ const useEmailVerification = () => {
 const VerificationNotice = ({ user }) => (
   <div role="status" className="p-4 rounded-xl bg-amber-950/40 border border-amber-800/60 text-sm text-slate-200 space-y-2">
     <h3 className="font-bold text-amber-200">Verify your email before moving funds</h3>
-    <p>Check <strong className="text-white">{user.email}</strong> for your verification link, including the Spam or Junk folder.</p>
+    <p>Request a verification link for <strong className="text-white">{user.email}</strong> when you are ready.</p>
     <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-bold">
-      <Link to="/verify-email" state={{ email: user.email }} className="text-cyan-400 hover:underline">Resend verification link</Link>
+      <Link to="/verify-email" state={{ email: user.email }} className="text-cyan-400 hover:underline">Verify email</Link>
       <Link to="/profile" className="text-cyan-400 hover:underline">Check or change email</Link>
     </div>
   </div>
