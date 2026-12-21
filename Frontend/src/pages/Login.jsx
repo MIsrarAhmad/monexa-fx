@@ -19,6 +19,7 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verificationRequired, setVerificationRequired] = useState(false);
   const [error, setError] = useState(revokeFailed
     ? 'You were signed out on this device, but the server session could not be revoked. Please sign in and change your password if your session may be at risk.'
     : isExpired ? 'You have been signed out. Please log in again.' : '');
@@ -26,12 +27,14 @@ const Login = () => {
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
     if (error) setError('');
+    if (verificationRequired) setVerificationRequired(false);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setVerificationRequired(false);
 
     try {
       // 1. Purge any leftover socket connections from previous sessions
@@ -53,6 +56,7 @@ const Login = () => {
     } catch (err) {
       console.log(err);
       setError(err.response?.data?.error || 'Login failed. Please check your credentials.');
+      setVerificationRequired(err.response?.data?.code === 'EMAIL_NOT_VERIFIED');
     } finally {
       setLoading(false);
     }
@@ -94,6 +98,11 @@ const Login = () => {
             <ShieldAlert className="w-4 h-4 shrink-0 text-rose-400" />
             <span>{error}</span>
           </div>
+        )}
+        {verificationRequired && (
+          <Link to="/verify-email" state={{ email: formData.email }} className="block mb-5 text-xs text-cyan-400 font-bold hover:underline">
+            Request verification email
+          </Link>
         )}
         {passwordReset && (
           <div className="mb-5 p-3 rounded-xl bg-emerald-950/50 border border-emerald-800/80 text-emerald-300 text-xs">
@@ -170,9 +179,6 @@ const Login = () => {
 
         {/* Footer Navigation */}
         <div className="mt-6 pt-5 border-t border-slate-800 text-center text-xs text-slate-400">
-          <Link to="/verify-email" className="block text-cyan-400 font-bold hover:underline mb-3">
-            Request verification email
-          </Link>
           Don't have an account yet?{' '}
           <Link to="/register" className="text-cyan-400 font-bold hover:underline">
             Create Account

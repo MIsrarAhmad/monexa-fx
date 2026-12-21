@@ -17,6 +17,7 @@ const VerifyEmail = () => {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [verified, setVerified] = useState(false);
+  const [emailRequested, setEmailRequested] = useState(false);
 
   const verify = async () => {
     setLoading(true);
@@ -42,6 +43,7 @@ const VerifyEmail = () => {
     try {
       const response = await axiosInstance.post('/auth/resend-verification', { email });
       setMessage(response.data.message);
+      setEmailRequested(true);
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Could not send the verification email. Please try again.');
     } finally {
@@ -71,7 +73,7 @@ const VerifyEmail = () => {
             {error && <Link to="/verify-email" replace state={{ email }} onClick={() => setError('')} className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">Request a new verification link</Link>}
           </>
         )}
-        {!token && !verified && (
+        {!token && !verified && !emailRequested && (
           <>
             <form onSubmit={resend} className="space-y-3">
               <label htmlFor="verification-email" className="block text-xs font-semibold text-slate-300">Enter your email address to request a verification link.</label>
@@ -82,6 +84,14 @@ const VerifyEmail = () => {
             </form>
             <p className="text-xs text-slate-400 mt-4">After requesting a link, check your Inbox and Spam or Junk folder. Use the newest link; it expires after 24 hours.</p>
             {user && <Link to="/profile" className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">Update your email in profile</Link>}
+          </>
+        )}
+        {!token && !verified && emailRequested && (
+          <>
+            <p className="text-xs text-slate-400">Check your Inbox and Spam or Junk folder. The newest link expires after 24 hours.</p>
+            <button type="button" onClick={() => { setEmailRequested(false); setMessage(''); }} className="block text-center text-xs text-cyan-400 font-bold mt-4 hover:underline">
+              Didn't receive the email? Request another
+            </button>
           </>
         )}
         {!token && <Link to={user ? (user.role === 'admin' ? '/admin' : '/dashboard-home') : '/login'} className="block text-center text-xs text-cyan-400 font-bold mt-6 hover:underline">{user ? 'Return to dashboard' : 'Sign in now'}</Link>}
