@@ -126,11 +126,8 @@ const Register = () => {
           <div className="space-y-4 text-sm text-slate-300" role="status">
             <p>{registrationResult.message}</p>
             <p>You can sign in and explore your dashboard now. Email verification is required before deposits and withdrawals.</p>
-            <p>When you are ready, request a verification email for <strong className="text-white">{registrationResult.email}</strong>.</p>
+            <p>You can request a verification email for <strong className="text-white">{registrationResult.email}</strong> from your dashboard after signing in.</p>
             <Link to="/login" className="block text-center btn-neon-primary py-3 rounded-xl font-bold">Sign in now</Link>
-            <button type="button" onClick={() => navigate('/verify-email', { state: { email: registrationResult.email } })} className="w-full btn-neon-outline py-3 rounded-xl font-bold">
-              Verify email
-            </button>
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
