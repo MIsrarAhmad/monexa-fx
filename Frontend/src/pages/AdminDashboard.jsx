@@ -256,6 +256,8 @@ const AdminDashboard = () => {
   const [userStatusFilter, setUserStatusFilter] = useState('ALL');
   const [userCountryFilter, setUserCountryFilter] = useState('');
   const [userPage, setUserPage] = useState(1);
+  const [planFilter, setPlanFilter] = useState('ALL');
+  const [planPage, setPlanPage] = useState(1);
   const [selectedDeleteUser, setSelectedDeleteUser] = useState(null);
   const [deleteConfirmationEmail, setDeleteConfirmationEmail] = useState('');
   const [deductionUser, setDeductionUser] = useState(null);
@@ -309,6 +311,14 @@ const AdminDashboard = () => {
       return res.data.data.countries;
     },
     enabled: activeTab === 'overview',
+  });
+
+  const { data: planReport, isLoading: loadingPlanReport, isError: planReportError, refetch: refetchPlanReport } = useQuery({
+    queryKey: ['adminPlanReport', planFilter, planPage],
+    queryFn: async () => (await axiosInstance.get('/admin/plan-report', {
+      params: { plan: planFilter, page: planPage },
+    })).data.data,
+    enabled: activeTab === 'plans',
   });
 
   const {
@@ -653,6 +663,79 @@ const AdminDashboard = () => {
             </div>
           </div>
 
+          {activeTab === 'plans' && (
+            <section className="space-y-5" aria-labelledby="plan-report-title">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-cyan-400">Investment overview</p>
+                <h2 id="plan-report-title" className="mt-1 text-xl font-bold text-white">Plan Report</h2>
+                <p className="mt-1 text-xs text-slate-400">Current investment and completed deposits are separate figures. Existing accounts without a plan are counted as Macro.</p>
+              </div>
+              {loadingPlanReport ? <p role="status" className="text-sm text-slate-400">Loading plan report...</p> : planReportError ? (
+                <div role="alert" className="rounded-xl border border-rose-800 bg-rose-950/30 p-4 text-sm text-rose-200">
+                  Could not load the plan report.{' '}
+                  <button type="button" className="underline" onClick={() => refetchPlanReport()}>Retry</button>
+                </div>
+              ) : planReport && (
+                <>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {['MICRO', 'MACRO'].map((planName) => {
+                      const total = planReport.totals[planName];
+                      return (
+                        <article key={planName} className="rounded-2xl border border-slate-700 bg-slate-900/70 p-5">
+                          <h3 className="text-sm font-bold tracking-wider text-cyan-300">{planName} PLAN</h3>
+                          <p className="mt-3 text-2xl font-bold text-white">{formatUsdt(total.investment)}</p>
+                          <p className="text-xs text-slate-400">Current investment{total.unavailableWallets > 0 ? ' (incomplete)' : ''}</p>
+                          <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-300">
+                            <p><strong className="block text-base text-white">{total.members}</strong> Members</p>
+                            <p><strong className="block text-base text-white">{total.investors}</strong> Investors with balance</p>
+                            <p><strong className="block text-base text-white">{total.completedDeposits}</strong> Completed deposits</p>
+                            <p><strong className="block text-base text-white">{formatUsdt(total.completedDepositAmount)}</strong> Deposited total</p>
+                          </div>
+                          {total.unavailableWallets > 0 && <p role="alert" className="mt-3 text-xs text-amber-300">{total.unavailableWallets} wallet(s) unavailable or invalid; current investment total excludes them.</p>}
+                        </article>
+                      );
+                    })}
+                  </div>
+                  {(planReport.totals.PENDING.members > 0 || planReport.totals.UNKNOWN.members > 0) && (
+                    <p className="text-xs text-amber-300">Unselected: {planReport.totals.PENDING.members}; unknown plan: {planReport.totals.UNKNOWN.members}.</p>
+                  )}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="text-sm font-bold text-white">Members</h3>
+                      <label className="text-xs text-slate-300">Plan{' '}
+                        <select value={planFilter} onChange={(event) => { setPlanFilter(event.target.value); setPlanPage(1); }} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white">
+                          <option value="ALL">All</option><option value="MICRO">Micro</option><option value="MACRO">Macro</option>
+                          <option value="PENDING">Unselected</option><option value="UNKNOWN">Unknown</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="overflow-x-auto" role="region" aria-label="Plan members" tabIndex={0}>
+                      <table className="w-full min-w-[650px] text-left text-xs">
+                        <thead className="text-slate-400"><tr><th className="p-2">Member</th><th className="p-2">Plan</th><th className="p-2">Investment</th><th className="p-2">Completed deposits</th><th className="p-2">Deposited total</th></tr></thead>
+                        <tbody>{planReport.members.map((member) => (
+                          <tr key={member._id} className="border-t border-slate-800 text-slate-300">
+                            <td className="p-2"><span className="block font-semibold text-white">{member.name}</span>{member.email}</td>
+                            <td className="p-2">{member.plan}</td>
+                            <td className="p-2">{member.investment == null ? 'Unavailable' : formatUsdt(member.investment)}</td>
+                            <td className="p-2">{member.completedDeposits}</td><td className="p-2">{formatUsdt(member.completedDepositAmount)}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                      {planReport.members.length === 0 && <p className="p-4 text-center text-xs text-slate-400">No members found.</p>}
+                    </div>
+                    <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+                      <span>{planReport.pagination.total} members · Page {planReport.pagination.page} of {Math.max(1, planReport.pagination.pages)}</span>
+                      <div className="flex gap-2">
+                        <button type="button" disabled={planPage <= 1} onClick={() => setPlanPage((page) => page - 1)} className="rounded border border-slate-700 px-3 py-2 disabled:opacity-40">Previous</button>
+                        <button type="button" disabled={planPage >= planReport.pagination.pages} onClick={() => setPlanPage((page) => page + 1)} className="rounded border border-slate-700 px-3 py-2 disabled:opacity-40">Next</button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
           {/* TAB 1: EXECUTIVE OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
@@ -698,14 +781,14 @@ const AdminDashboard = () => {
                 <h3 className="text-base font-bold text-white mb-4">User Investment Segmentation</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="bg-slate-900/60 p-4 rounded-xl border border-emerald-900/40">
-                    <span className="text-xs text-slate-400">Fully Qualified (&ge; $300)</span>
+                    <span className="text-xs text-slate-400">Meets Plan Minimum</span>
                     <div className="text-xl font-extrabold text-emerald-400 mt-1">
                       {metrics?.segmentation?.fullyInvestedCount || 0} Users
                     </div>
                   </div>
 
                   <div className="bg-slate-900/60 p-4 rounded-xl border border-amber-900/40">
-                    <span className="text-xs text-slate-400">Partially Invested (&lt; $300)</span>
+                    <span className="text-xs text-slate-400">Below Plan Minimum</span>
                     <div className="text-xl font-extrabold text-amber-400 mt-1">
                       {metrics?.segmentation?.partiallyInvestedCount || 0} Users
                     </div>
@@ -836,7 +919,7 @@ const AdminDashboard = () => {
                           </div>
                           {profitTimer?.remainingToThreshold > 0 ? (
                             <div className="text-sm font-bold text-amber-300">
-                              Paused · {formatUsdt(profitTimer.remainingToThreshold)} needed to reach $300
+                              Paused · {formatUsdt(profitTimer.remainingToThreshold)} needed to reach ${profitTimer.threshold}
                             </div>
                           ) : profitTimer?.isPaused ? (
                             <div className="text-sm font-bold text-amber-300">Timer paused</div>
@@ -869,6 +952,7 @@ const AdminDashboard = () => {
                               <option value="DEPOSIT">Deposits</option>
                               <option value="WITHDRAWAL_REQUEST">Withdrawal requests</option>
                               <option value="ADMIN_INVESTMENT_DEDUCTION">Admin investment deductions</option>
+                              <option value="PLAN_CONVERSION">Plan conversions</option>
                               <option value="DAILY_YIELD">Investment profit</option>
                               <option value="REFERRAL_DIRECT_BONUS">Direct referral bonuses</option>
                               <option value="REFERRAL_DAILY_PASSIVE">Daily referral rewards</option>
@@ -907,6 +991,11 @@ const AdminDashboard = () => {
                                       {transaction.description || transaction.paymentMethod || '—'}
                                       {transaction.depositCorrectionReason && <div className="mt-1 text-amber-300">Correction: {transaction.depositCorrectionReason}</div>}
                                       {transaction.depositCorrectedAt && <div className="mt-1 text-[10px] text-slate-500">Reviewed {new Date(transaction.depositCorrectedAt).toLocaleString()} · {transaction.depositCorrectedBy?.name || 'Admin unavailable'}</div>}
+                                      {transaction.type === 'PLAN_CONVERSION' && (
+                                        <div className="mt-1 text-cyan-300">
+                                          Investment {formatUsdt(transaction.conversionMainBefore)} → {formatUsdt(transaction.conversionMainAfter)} · Profit {formatUsdt(transaction.conversionProfitBefore)} → {formatUsdt(transaction.conversionProfitAfter)}
+                                        </div>
+                                      )}
                                       {transaction.type === 'ADMIN_INVESTMENT_DEDUCTION' && (
                                         <div className="mt-1 text-amber-300">
                                           Reason: {transaction.deductionReason} · By {transaction.deductionBy?.name || 'Admin unavailable'} · Investment {formatUsdt(transaction.deductionBalanceBefore)} → {formatUsdt(transaction.deductionBalanceAfter)}
@@ -1289,7 +1378,7 @@ const AdminDashboard = () => {
                                 <p className="mt-1">Deposit request #{d.queueContext.requestNumber} · Earlier requests: {d.queueContext.earlierCompleted} completed, {d.queueContext.earlierRejected} rejected.</p>
                               ) : <p className="mt-1 text-slate-400">Request history unavailable.</p>}
                               {d.principalAtSubmission != null ? (
-                                <p className="mt-1">Principal at submission: {formatUsdt(d.principalAtSubmission)} · Shortfall to $300: {formatUsdt(Math.max(0, 300 - d.principalAtSubmission))}.</p>
+                                <p className="mt-1">Principal at submission: {formatUsdt(d.principalAtSubmission)}.</p>
                               ) : <p className="mt-1 text-slate-400">Principal at submission was not recorded for this request.</p>}
                               <p className="mt-1 text-[10px] text-slate-500">Account context, not a reason supplied by the user.</p>
                             </div>
@@ -1354,7 +1443,7 @@ const AdminDashboard = () => {
                                       className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
                                       placeholder="Explain what the transfer proof shows"
                                     />
-                                    {Number(amountText) < Number(d.minimumRequiredAtSubmission) && <p className="mt-1 text-amber-300">The verified amount is below the submission minimum; crediting it does not guarantee the $300 profit threshold is met.</p>}
+                                    {Number(amountText) < Number(d.minimumRequiredAtSubmission) && <p className="mt-1 text-amber-300">The verified amount is below the submission minimum; crediting it does not guarantee the plan's profit threshold is met.</p>}
                                   </div>
                                 )}
                               </div>
@@ -1490,7 +1579,7 @@ const AdminDashboard = () => {
                     {[
                       { label: 'All Users', key: 'ALL' },
                       { label: 'Qualified', key: 'ACTIVE_QUALIFIED' },
-                      { label: '< $300', key: 'BELOW_THRESHOLD' },
+                      { label: 'Below plan minimum', key: 'BELOW_THRESHOLD' },
                       { label: '$0 Balance', key: 'UNINVESTED' },
                     ].map((st) => (
                       <button
@@ -1517,7 +1606,7 @@ const AdminDashboard = () => {
                 </div>
               )}
               <p className="mb-4 text-xs leading-relaxed text-slate-400">
-                Amounts are completed totals; counts distinguish completed, pending and rejected requests. Wallet total is principal + profit + referral after pending reservations. Requestable gross is an estimate before the 20% fee. After an eligible withdrawal of at least $50 is approved with the $50 profit target met, that target no longer applies. Email verification for new accounts, approved KYC and a valid TRC20 address remain required. Balances and eligibility may change. The $300 shortfall uses current principal, not lifetime deposits.
+                Amounts are completed totals; counts distinguish completed, pending and rejected requests. Wallet total is principal + profit + referral after pending reservations. Requestable gross is an estimate before the 20% fee. Withdrawal targets depend on plan. Email verification for new accounts, approved KYC and a valid TRC20 address remain required. Shortfall uses current principal, not lifetime deposits.
               </p>
               <p className="mb-2 text-xs text-slate-500 sm:hidden">Swipe horizontally to see all financial columns.</p>
               <div className="overflow-x-auto" role="region" aria-label="User financial overview table" tabIndex={0}>
@@ -1535,7 +1624,7 @@ const AdminDashboard = () => {
                       <th className="py-3 px-3">Eligible earnings · excl. investment</th>
                       <th className="py-3 px-3">Referral earned</th>
                       <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-3 text-right">Principal shortfall to $300</th>
+                      <th className="py-3 px-3 text-right">Shortfall to plan minimum</th>
                       <th className="py-3 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -1599,7 +1688,7 @@ const AdminDashboard = () => {
                           <td className="py-3 px-3">
                             {u.status === 'ACTIVE_QUALIFIED' && (
                               <span className="bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                                Qualified (&ge; $300)
+                                Meets plan minimum
                               </span>
                             )}
                             {u.status === 'BELOW_THRESHOLD' && (
@@ -1910,7 +1999,7 @@ const AdminDashboard = () => {
             </h4>
             <p className="break-all text-sm font-semibold text-amber-300">{deductionUser.name} · {deductionUser.email}</p>
             <p className="text-xs leading-relaxed text-slate-300">
-              Displayed investment: {formatUsdt(deductionUser.mainBalance)}. Profit and referral balances will not be deducted. Below $300, profit pauses. The current balance is checked again on submission. The reason is recorded and visible in transaction data.
+              Displayed investment: {formatUsdt(deductionUser.mainBalance)}. Profit and referral balances will not be deducted. Below the plan minimum, profit pauses. The current balance is checked again on submission. The reason is recorded and visible in transaction data.
             </p>
             {deductionAttempt && <p role="alert" className="text-xs text-amber-300">Result is unknown. Retry the same request; before closing or refreshing, check transaction history to avoid a duplicate deduction.</p>}
             <label className="block text-xs text-slate-400" htmlFor="deduction-amount">Amount in USDT</label>

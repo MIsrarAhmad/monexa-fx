@@ -102,7 +102,7 @@ const TransactionsPage = () => {
 
             <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
               <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-              {['ALL', 'DEPOSIT', 'WITHDRAWAL_REQUEST', 'ADMIN_INVESTMENT_DEDUCTION'].map((type) => (
+              {['ALL', 'DEPOSIT', 'WITHDRAWAL_REQUEST', 'ADMIN_INVESTMENT_DEDUCTION', 'PLAN_CONVERSION'].map((type) => (
                 <button
                   key={type}
                   onClick={() => setFilterType(type)}
@@ -125,7 +125,7 @@ const TransactionsPage = () => {
                   <tr className="border-b border-slate-800 text-slate-400">
                     <th className="py-3 px-3">Date</th>
                     <th className="py-3 px-3">Type</th>
-                    <th className="py-3 px-3">Gross Amount</th>
+                    <th className="py-3 px-3">Amount / Profit Moved</th>
                     <th className="py-3 px-3">Fee Deducted</th>
                     <th className="py-3 px-3">Status</th>
                     <th className="py-3 px-3">Tx Hash / Ref</th>
@@ -158,12 +158,13 @@ const TransactionsPage = () => {
                           {tx.type === 'YIELD' && <TrendingUp className="w-4 h-4 text-cyan-400" />}
                           <span>{tx.type.replace(/_/g, ' ')}</span>
                           {tx.type === 'ADMIN_INVESTMENT_DEDUCTION' && <span className="text-slate-400">— {tx.deductionReason}</span>}
+                          {tx.type === 'PLAN_CONVERSION' && <span className="text-slate-400">— profit moved to investment; not a deposit</span>}
                         </td>
                         <td className="py-3 px-3 font-bold text-slate-200">
                           ${(tx.amount || 0).toFixed(2)} USDT
                         </td>
                         <td className="py-3 px-3 text-slate-400">
-                          ${(tx.feeDeducted || 0).toFixed(2)} USDT
+                          {tx.type === 'PLAN_CONVERSION' ? 'N/A' : `$${(tx.feeDeducted || 0).toFixed(2)} USDT`}
                         </td>
                         <td className="py-3 px-3">
                           <span

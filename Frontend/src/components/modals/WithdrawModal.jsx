@@ -133,9 +133,9 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
           </div>
         )}
 
-        {withdrawInfo && withdrawInfo.mainBalance < 300 && (
+        {withdrawInfo && withdrawInfo.minimumInvestment != null && withdrawInfo.mainBalance < withdrawInfo.minimumInvestment && (
           <div role="status" className="mb-4 p-3 bg-amber-950/40 border border-amber-800/60 rounded-xl text-xs text-amber-200">
-            Profit is paused because your principal is below $300. Add ${(300 - withdrawInfo.mainBalance).toFixed(2)} USDT to restore the minimum and restart the 24-hour activation, or withdraw your remaining balance when eligible.
+            Profit is paused because your principal is below ${withdrawInfo.minimumInvestment}. Add ${(withdrawInfo.minimumInvestment - withdrawInfo.mainBalance).toFixed(2)} USDT to restore the minimum and restart the 24-hour activation, or withdraw your remaining balance when eligible.
           </div>
         )}
         {loadingKyc || (fetchingKyc && (kycError || !kycData?.kycStatus)) ? (
@@ -164,7 +164,10 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
             <h4 className="text-sm font-bold text-white">Withdrawal Locked</h4>
             <p className="text-xs text-slate-300 leading-relaxed">
               Your initial withdrawal period is no longer available. Accumulate at least{' '}
-              <strong className="text-amber-300">$50.00 USDT</strong> in unwithdrawn profit and referral credits. Once an eligible withdrawal of at least $50 is approved, this target will not apply again.
+              <strong className="text-amber-300">${Number(rules?.profitLockTarget || 0).toFixed(2)} USDT</strong>{' '}
+              {withdrawInfo?.investmentPlan === 'MICRO'
+                ? 'in investment profit. Referral bonuses do not count toward this target. Once reached, the target remains unlocked.'
+                : 'in unwithdrawn profit and referral credits. Once an eligible withdrawal of at least $50 is approved, this target will not apply again.'}
             </p>
             <div className="p-2 bg-slate-900 rounded-lg text-xs font-mono text-cyan-400 border border-slate-800">
               Current Unwithdrawn Profit: ${withdrawInfo?.unwithdrawnProfitCounter?.toFixed(2) || '0.00'} USDT

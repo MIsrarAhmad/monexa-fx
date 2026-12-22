@@ -19,6 +19,7 @@ import AboutUsPage from './pages/AboutUsPage';
 import AdminDashboard from './pages/AdminDashboard';
 import { useAuthStore } from './store/useAuthStore';
 import StartupSplash from './components/layout/StartupSplash';
+import ChoosePlan from './pages/ChoosePlan';
 
 function App() {
   const { isAuthenticated, role } = useAuthStore();
@@ -41,6 +42,7 @@ function App() {
 
         {/* Protected User Dashboard Routes */}
         <Route element={<ProtectedRoute allowedRoles={['user']} />}>
+          <Route path="/choose-plan" element={<ChoosePlan />} />
           <Route path="/dashboard-home" element={<UserHomePage />} />
           <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/market" element={<MarketPage />} />

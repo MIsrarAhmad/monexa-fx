@@ -111,10 +111,18 @@ const DepositModal = ({ isOpen, onClose, onShowToast }) => {
       setError('Could not verify the minimum deposit amount. Please close and reopen this form, then try again.');
       return;
     }
+    if (topUpInfo?.hasPendingDeposit) {
+      setError('Wait for your pending deposit to be resolved before submitting another.');
+      return;
+    }
 
     const depositAmount = parseFloat(amount);
     if (!depositAmount || depositAmount < minRequired) {
       setError(`The minimum deposit is $${minRequired} USDT.`);
+      return;
+    }
+    if (topUpInfo?.maxInitialDeposit != null && depositAmount > topUpInfo.maxInitialDeposit) {
+      setError(`Your initial Micro investment can be at most $${topUpInfo.maxInitialDeposit.toFixed(2)} USDT more.`);
       return;
     }
 
@@ -179,15 +187,17 @@ const DepositModal = ({ isOpen, onClose, onShowToast }) => {
           <>
             <div className="p-3 rounded-xl bg-cyan-950/60 border border-cyan-800 text-xs mb-4 flex justify-between items-center gap-3">
               <span className="text-slate-300">
-                {topUpInfo?.isThresholdMet ? 'Minimum per deposit:' : 'Minimum top-up to reach $300:'}
+                {topUpInfo?.isThresholdMet ? 'Minimum per deposit:' : `Minimum top-up to reach $${topUpInfo?.minimumRequiredThreshold ?? '...'}:`}
               </span>
               <span className="font-extrabold text-cyan-400 text-sm">${Number(minRequired).toFixed(2)} USDT</span>
             </div>
             <p className="text-xs text-slate-400 -mt-2 mb-4">
               {topUpInfo?.isThresholdMet
                 ? 'Your investment balance currently meets the daily-profit threshold.'
-                : 'Daily profit starts after your approved investment balance reaches $300 USDT.'}
+                : `Daily profit starts after your approved investment balance reaches $${topUpInfo?.minimumRequiredThreshold ?? '...'} USDT.`}
             </p>
+            {topUpInfo?.maxInitialDeposit != null && <p className="mb-4 text-xs text-cyan-300">Maximum remaining initial Micro deposit: ${topUpInfo.maxInitialDeposit.toFixed(2)} USDT.</p>}
+            {topUpInfo?.hasPendingDeposit && <p role="status" className="mb-4 text-xs text-amber-300">A deposit is awaiting review. Do not send another until it is resolved.</p>}
 
             {/* Error Alert */}
             {(error || topUpInfoError) && (

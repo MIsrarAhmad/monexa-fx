@@ -263,6 +263,16 @@ const Sidebar = memo(
               </button>
 
               <button
+                onClick={() => handleAdminTabClick('plans')}
+                className={activeTab === 'plans' ? activeClass : inactiveClass}
+              >
+                <div className="flex items-center gap-3">
+                  <BarChart2 className="w-5 h-5 text-cyan-400" />
+                  <span>Plan Report</span>
+                </div>
+              </button>
+
+              <button
                 onClick={() => handleAdminTabClick('referrals')}
                 className={activeTab === 'referrals' ? activeClass : inactiveClass}
               >

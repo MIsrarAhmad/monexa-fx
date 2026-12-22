@@ -11,6 +11,7 @@ import { EmailVerificationBanner } from '../components/common/EmailVerification'
 import MarketOverviewWidget from '../components/dashboard/MarketOverviewWidget';
 import DepositModal from '../components/modals/DepositModal';
 import WithdrawModal from '../components/modals/WithdrawModal';
+import PlanUpgrade from '../components/dashboard/PlanUpgrade';
 
 const UserHomePage = () => {
   const logout = useAuthStore((state) => state.logout);
@@ -42,6 +43,7 @@ const UserHomePage = () => {
 
         <main className="flex-1 min-w-0">
           <EmailVerificationBanner />
+          <PlanUpgrade />
           {/* 1. Welcome Banner */}
           <div className="relative overflow-hidden rounded-2xl neon-card p-6 mb-6 border border-cyan-500/30">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">

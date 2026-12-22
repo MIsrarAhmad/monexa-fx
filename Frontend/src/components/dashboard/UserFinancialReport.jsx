@@ -43,7 +43,7 @@ const UserFinancialReport = ({ report }) => {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <ReportMetric label="Completed deposits" value={formatUsdt(summary.totalDeposited)} note={countsText(summary.depositCounts)} accent="text-cyan-300" />
           <ReportMetric label="Investment profit credited" value={formatUsdt(summary.totalProfit)} accent="text-emerald-300" />
-          <ReportMetric label="Direct referral bonuses" value={formatUsdt(summary.totalDirectReferral)} note="Recorded $50 qualification bonuses" accent="text-amber-300" />
+          <ReportMetric label="Direct referral bonuses" value={formatUsdt(summary.totalDirectReferral)} note="Recorded qualifying direct bonuses" accent="text-amber-300" />
           <ReportMetric label="Daily referral rewards" value={formatUsdt(summary.totalPassiveReferral)} note="Recorded $0.20 passive credits" accent="text-amber-300" />
           <ReportMetric label="Total referral income" value={formatUsdt(summary.totalReferralEarned)} note="Direct bonuses + passive credits" accent="text-amber-300" />
           <ReportMetric label="Completed withdrawals · gross" value={formatUsdt(summary.totalWithdrawn)} note={countsText(summary.withdrawalCounts)} accent="text-rose-300" />
@@ -72,7 +72,7 @@ const UserFinancialReport = ({ report }) => {
             <span className="rounded-full border border-emerald-800 px-3 py-1 text-xs text-emerald-200">{eligibilityLabels[withdrawal.eligibility] || 'Eligibility unavailable'}</span>
           </div>
           <p className="mt-3 text-xs text-slate-300">Estimated 20% fee: {formatUsdt(withdrawal.estimatedFee)} · Net: {formatUsdt(withdrawal.estimatedNet)}</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Estimate only; a valid TRC20 address and admin review are required. Withdrawing principal below $300 pauses investment profit.</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Estimate only; a valid TRC20 address and admin review are required. Withdrawing principal below ${summary.profitTimer.threshold} pauses investment profit.</p>
         </div>
       </section>
 

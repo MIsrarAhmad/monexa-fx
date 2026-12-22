@@ -72,14 +72,14 @@ const ReferralsPage = () => {
                 Direct Referral Program
               </span>
               <span className="bg-cyan-900/50 text-cyan-300 text-[10px] px-2 py-0.5 rounded-full border border-cyan-700">
-                Flat $50 Bonus
+                $25 or $50 Direct Bonus
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold text-white flex items-center gap-2">
               <Users className="w-7 h-7 text-cyan-400" /> Direct Sponsor Referral Program
             </h1>
             <p className="text-xs md:text-sm text-slate-400 mt-1">
-              Earn a flat $50 USDT bonus plus $0.20 daily passive rewards for every qualifying direct investor you refer.
+              Direct bonuses depend on both members' plans. Micro accounts do not earn daily passive referral income.
             </p>
           </div>
 
@@ -118,7 +118,7 @@ const ReferralsPage = () => {
                       Flat Payout
                     </span>
                   </div>
-                  <span className="text-xl font-extrabold text-emerald-400">$50.00 USDT</span>
+                  <span className="text-xl font-extrabold text-emerald-400">{user?.investmentPlan === 'MICRO' ? '$25.00 USDT' : '$25 – $50 USDT'}</span>
                   <span className="text-[11px] text-slate-400 block mt-1">On minimum $300 deposit after 24h</span>
                 </div>
 
@@ -129,8 +129,8 @@ const ReferralsPage = () => {
                       Recurring
                     </span>
                   </div>
-                  <span className="text-xl font-extrabold text-cyan-400">$0.20 USDT / day</span>
-                  <span className="text-[11px] text-slate-400 block mt-1">Per active referred client</span>
+                  <span className="text-xl font-extrabold text-cyan-400">{user?.investmentPlan === 'MICRO' ? 'Not available' : '$0.20 USDT / day'}</span>
+                  <span className="text-[11px] text-slate-400 block mt-1">For eligible Macro referrers per active referred client</span>
                 </div>
               </div>
             </div>
@@ -195,7 +195,7 @@ const ReferralsPage = () => {
                   <div>
                     <span className="font-bold text-white block text-xs">24-Hour Holding Period</span>
                     <span className="text-slate-400 text-[11px]">
-                      The referred user must maintain a main balance of at least <strong>$300 USDT</strong> and make no withdrawal for <strong>at least 24 hours</strong> before the $50 bonus is credited.
+                      The referred user must maintain a main balance of at least <strong>$300 USDT</strong> and make no withdrawal for <strong>at least 24 hours</strong> before the applicable bonus is credited.
                     </span>
                   </div>
                 </div>
@@ -207,7 +207,7 @@ const ReferralsPage = () => {
                   <div>
                     <span className="font-bold text-white block text-xs">Daily $0.20 Reward Credit</span>
                     <span className="text-slate-400 text-[11px]">
-                      The first <strong>$0.20 USDT</strong> reward is credited 24 hours after qualification, then every 24 hours while the referral's main balance remains at least $300. If it falls below $300, rewards pause and restart after another 24-hour qualifying period.
+                      For Macro referrers, the first <strong>$0.20 USDT</strong> reward is credited 24 hours after qualification, then every 24 hours while the referral's main balance remains at least $300. Micro referrers do not receive passive rewards.
                     </span>
                   </div>
                 </div>
@@ -231,8 +231,8 @@ const ReferralsPage = () => {
                     If <strong>User B</strong> registers under <strong>User A</strong>, deposits $300+, and holds for 24 hours:
                   </p>
                   <ul className="text-[11px] text-emerald-300 space-y-1 font-semibold pl-2">
-                    <li>• User A gets <strong>$50 USDT</strong> one-time bonus.</li>
-                    <li>• User A gets <strong>$0.20 USDT</strong> daily recurring reward.</li>
+                    <li>• Micro referrer: <strong>$25 USDT</strong>, regardless of B's plan.</li>
+                    <li>• Macro referrer: <strong>$25 for Micro B, $50 for Macro B</strong>; eligible passive rewards apply.</li>
                   </ul>
                 </div>
 
@@ -246,7 +246,7 @@ const ReferralsPage = () => {
                     If <strong>User C</strong> registers under <strong>User B</strong>:
                   </p>
                   <ul className="text-[11px] text-slate-300 space-y-1 pl-2">
-                    <li>• <strong>User B</strong> receives the $50 bonus & $0.20 daily reward.</li>
+                    <li>• <strong>User B</strong> receives the applicable direct reward according to both plans.</li>
                     <li className="text-rose-400 font-bold">• <strong>User A receives NOTHING</strong> from User C's deposit.</li>
                   </ul>
                 </div>

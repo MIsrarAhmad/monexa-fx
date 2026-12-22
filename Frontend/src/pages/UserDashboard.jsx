@@ -30,6 +30,7 @@ import { EmailVerificationBanner } from '../components/common/EmailVerification'
 
 // Dashboard Specific Components
 import GrowthChart from '../components/dashboard/GrowthChart';
+import PlanUpgrade from '../components/dashboard/PlanUpgrade';
 
 // Modals
 import DepositModal from '../components/modals/DepositModal';
@@ -185,6 +186,7 @@ const UserDashboard = () => {
           </div>
 
           <EmailVerificationBanner />
+          <PlanUpgrade />
           {/* 4 Core Financial Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <StatCard
@@ -233,10 +235,12 @@ const UserDashboard = () => {
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Share2 className="w-4 h-4 text-blue-400" /> Referral System
                   </h3>
-                  <span className="text-xs bg-blue-950 text-blue-300 px-2 py-0.5 rounded-full border border-blue-800">$50 Flat Bonus</span>
+                  <span className="text-xs bg-blue-950 text-blue-300 px-2 py-0.5 rounded-full border border-blue-800">{user?.investmentPlan === 'MICRO' ? '$25' : 'Up to $50'} Direct Bonus</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                  Share your personal link. Earn a solid $50 USDT direct bonus + $0.20 daily passive rewards when referred clients hold $300+ for 24h.
+                  {user?.investmentPlan === 'MICRO'
+                    ? 'A qualifying referral who holds $300+ for 24 hours earns you $25. Micro accounts do not earn daily passive referral income.'
+                    : 'A qualifying Macro referral earns $50; a qualifying Micro referral earns $25. Eligible referrals may also earn $0.20 daily passive rewards.'}
                 </p>
 
                 <div className="mb-4">

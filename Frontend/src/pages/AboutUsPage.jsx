@@ -102,12 +102,12 @@ const AboutUsPage = () => {
                   <DollarSign className="w-5 h-5 text-cyan-400" /> Investment Program
                 </h3>
                 <p className="text-slate-300 leading-relaxed mb-3">
-                  MONEXA FX offers a Professional Trading Investment Program with a stated daily return of $1 per complete $100 of main balance plus retained profit. Referral balance is excluded. Returns are credited in 24-hour cycles after activation while the main balance remains at least $300.
+                  MONEXA FX offers a stated daily return of $1 per complete $100 of main balance plus retained profit. Referral balance is excluded. The minimum qualifying main balance is $100 for Micro and $300 for Macro.
                 </p>
                 <div className="space-y-2 text-slate-300">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span><strong>Minimum Investment:</strong> $300</span>
+                    <span><strong>Initial Investment:</strong> Micro $100–$200; Macro $300+</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -119,11 +119,11 @@ const AboutUsPage = () => {
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span><strong>Minimum Qualifying Account Balance:</strong> $300</span>
+                    <span><strong>Minimum Qualifying Main Balance:</strong> Micro $100; Macro $300</span>
                   </div>
                 </div>
                 <p className="text-amber-400 text-[11px] mt-3">
-                  * If the main investment balance falls below $300, payments pause. Restoring it starts a new 24-hour period; paused payments are not backdated.
+                  * If main investment falls below the applicable plan minimum, payments pause. Restoring it starts a new 24-hour period; paused payments are not backdated.
                 </p>
               </div>
 
@@ -158,11 +158,11 @@ const AboutUsPage = () => {
                 </div>
                 <div className="p-3.5 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-amber-400 block mb-1">2. Profit Target Lock</span>
-                  <span className="text-[11px] text-slate-400">If not withdrawn during the initial 24 hours, withdrawals are restricted until accumulated profit reaches $50.</span>
+                  <span className="text-[11px] text-slate-400">After the initial period, Micro requires $30 investment profit and Macro uses a $50 profit target.</span>
                 </div>
                 <div className="p-3.5 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-amber-400 block mb-1">3. Eligibility</span>
-                  <span className="text-[11px] text-slate-400">Once unwithdrawn profit and referral credits reach $50, a withdrawal can be requested. After an eligible request of at least $50 is approved, the $50 target does not apply again.</span>
+                  <span className="text-[11px] text-slate-400">Micro remains unlocked once $30 investment profit is earned. For Macro, the $50 target no longer applies after an eligible withdrawal of at least $50 is approved. See Terms &amp; Policy for conversion details.</span>
                 </div>
                 <div className="p-3.5 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-amber-400 block mb-1">4. Payment Network</span>
@@ -189,12 +189,12 @@ const AboutUsPage = () => {
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-slate-300 mb-3">
                 <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800">
-                  <span className="font-bold text-blue-400 block text-sm mb-1">$50 One-Time Bonus</span>
-                  <span className="text-xs text-slate-400">For each qualifying direct referral who deposits at least $300.</span>
+                  <span className="font-bold text-blue-400 block text-sm mb-1">$25 or $50 Direct Bonus</span>
+                  <span className="text-xs text-slate-400">Amount depends on both plans when the referral qualifies at $300.</span>
                 </div>
                 <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-emerald-400 block text-sm mb-1">$0.20 Daily Reward</span>
-                  <span className="text-xs text-slate-400">Daily reward for each qualifying direct referral.</span>
+                  <span className="text-xs text-slate-400">For eligible Macro referrers; no passive reward for Micro.</span>
                 </div>
                 <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-purple-400 block text-sm mb-1">24-Hour Activation</span>

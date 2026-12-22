@@ -30,16 +30,16 @@ export const generateTransactionPDF = (transactions, userName = 'Investor') => {
   // Table Data Mapping
   const tableRows = transactions.map((tx) => [
     new Date(tx.createdAt).toLocaleDateString(),
-    tx.type.replace(/_/g, ' '),
+    tx.type === 'PLAN_CONVERSION' ? 'PLAN CONVERSION (profit moved)' : tx.type.replace(/_/g, ' '),
     `$${(tx.amount || 0).toFixed(2)} USDT`,
-    `$${(tx.feeDeducted || 0).toFixed(2)} USDT`,
+    tx.type === 'PLAN_CONVERSION' ? 'N/A' : `$${(tx.feeDeducted || 0).toFixed(2)} USDT`,
     tx.status,
     tx.txHash ? `${tx.txHash.substring(0, 10)}...` : 'N/A',
   ]);
 
   autoTable(doc, {
     startY: 66,
-    head: [['Date', 'Transaction Type', 'Gross Amount', 'Fee', 'Status', 'Tx Hash']],
+    head: [['Date', 'Transaction Type', 'Amount / Profit Moved', 'Fee', 'Status', 'Tx Hash']],
     body: tableRows,
     theme: 'grid',
     headStyles: {
@@ -95,9 +95,13 @@ export const generateReceiptPDF = (tx, userName = 'Investor') => {
     ['Account Holder:', userName],
     ['Type:', tx.type ? tx.type.replace(/_/g, ' ') : 'N/A'],
     ['Date & Time:', new Date(tx.createdAt).toLocaleString()],
-    ['Gross Amount:', `$${(tx.amount || 0).toFixed(2)} USDT`],
-    ['Platform Fee:', `$${(tx.feeDeducted || 0).toFixed(2)} USDT`],
-    ['Net Amount:', `$${((tx.amount || 0) - (tx.feeDeducted || 0)).toFixed(2)} USDT`],
+    ...(tx.type === 'PLAN_CONVERSION'
+      ? [['Profit moved to investment:', `$${(tx.amount || 0).toFixed(2)} USDT (not a deposit)`]]
+      : [
+        ['Gross Amount:', `$${(tx.amount || 0).toFixed(2)} USDT`],
+        ['Platform Fee:', `$${(tx.feeDeducted || 0).toFixed(2)} USDT`],
+        ['Net Amount:', `$${((tx.amount || 0) - (tx.feeDeducted || 0)).toFixed(2)} USDT`],
+      ]),
     ['Status:', tx.status || 'PENDING'],
     ['Blockchain / Tx Hash:', tx.txHash || 'Off-chain Ledger'],
   ];

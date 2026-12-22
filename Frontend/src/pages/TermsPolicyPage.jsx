@@ -64,7 +64,7 @@ const TermsPolicyPage = () => {
                   <tbody className="divide-y divide-slate-800/60">
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">Minimum Investment</td>
-                      <td className="py-2.5 px-3 text-cyan-400 font-bold">$300</td>
+                      <td className="py-2.5 px-3 text-cyan-400 font-bold">Micro: $100–$200 initially; Macro: $300+</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">Daily Return</td>
@@ -88,7 +88,7 @@ const TermsPolicyPage = () => {
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">Minimum Main Investment Balance</td>
-                      <td className="py-2.5 px-3 text-white font-bold">$300</td>
+                      <td className="py-2.5 px-3 text-white font-bold">Micro: $100; Macro: $300</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">Profit Payment</td>
@@ -103,7 +103,7 @@ const TermsPolicyPage = () => {
                 <p className="font-bold text-white text-xs mb-1">Investment Conditions:</p>
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                  <span>1. The minimum investment amount is $300.</span>
+                  <span>1. Micro starts with $100–$200; Macro starts at $300.</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
@@ -116,12 +116,12 @@ const TermsPolicyPage = () => {
                 <div className="flex items-start gap-2 text-amber-300">
                   <PauseCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong>4. Minimum Balance Rule:</strong> If the main investment balance falls below $300, daily payments pause. When it is restored to at least $300, a new 24-hour period begins. No payments are backdated for the paused period.
+                    <strong>4. Minimum Balance Rule:</strong> Payments pause if main investment falls below $100 for Micro or $300 for Macro. Restoring the applicable threshold starts a new 24-hour period; payments are not backdated.
                   </span>
                 </div>
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-                  <span>5. All investment transactions must be recorded in the user's account.</span>
+                  <span>5. Micro members may remain on Micro or choose Macro once investment plus retained profit reaches $300. The amount needed to bring investment to $300 is moved from profit; any existing principal above $300 remains principal. Referral funds are excluded.</span>
                 </div>
               </div>
             </div>
@@ -142,7 +142,7 @@ const TermsPolicyPage = () => {
                 </div>
                 <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-white block mb-1">2. Minimum Deposit</span>
-                  <span className="text-[11px] text-slate-400">Each deposit must be at least $300 USDT. Daily yield activates when the main balance is at least $300 USDT.</span>
+                  <span className="text-[11px] text-slate-400">Initial Micro investment is $100–$200; initial Macro investment is at least $300. See your deposit form for the current top-up minimum and pending-review restrictions.</span>
                 </div>
                 <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-white block mb-1">3. Official Address</span>
@@ -198,12 +198,12 @@ const TermsPolicyPage = () => {
                   <span className="text-[11px] text-slate-400">Investors have the first 24 hours after deposit confirmation to request a withdrawal of their investment.</span>
                 </div>
                 <div className="p-3.5 bg-slate-900/60 rounded-xl border border-slate-800">
-                  <span className="font-bold text-amber-400 block mb-1">7. $50 Profit Threshold</span>
-                  <span className="text-[11px] text-slate-400">If an investor does not withdraw during the initial 24 hours, withdrawals remain restricted until accumulated profit reaches $50.</span>
+                  <span className="font-bold text-amber-400 block mb-1">7. Profit Threshold</span>
+                  <span className="text-[11px] text-slate-400">After the initial period, Micro requires $30 of investment profit; Macro uses a $50 profit target. Referral bonuses do not count toward Micro's $30 target.</span>
                 </div>
                 <div className="p-3.5 bg-slate-900/60 rounded-xl border border-slate-800">
                   <span className="font-bold text-amber-400 block mb-1">8. Eligibility</span>
-                  <span className="text-[11px] text-slate-400">Once unwithdrawn profit and referral credits reach $50, a withdrawal may be requested. After an eligible request of at least $50 is approved, the $50 target does not apply again. Each request remains subject to verification and the 20% fee.</span>
+                  <span className="text-[11px] text-slate-400">Micro remains unlocked once $30 investment profit is earned. Macro allows a request at $50 in unwithdrawn profit and referral credits; after an eligible request of at least $50 is approved, that target no longer applies. On Micro-to-Macro conversion, the remaining retained profit counts toward the Macro target. Verification and the 20% fee apply.</span>
                 </div>
               </div>
             </div>
@@ -233,11 +233,11 @@ const TermsPolicyPage = () => {
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">One-Time Referral Bonus</td>
-                      <td className="py-2.5 px-3 text-blue-400 font-bold">$50</td>
+                      <td className="py-2.5 px-3 text-blue-400 font-bold">$25 or $50 depending on both plans</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">Daily Referral Reward</td>
-                      <td className="py-2.5 px-3 text-emerald-400 font-bold">$0.20</td>
+                      <td className="py-2.5 px-3 text-emerald-400 font-bold">$0.20 for eligible Macro referrers; none for Micro</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3 font-bold text-white">Bonus Activation</td>
@@ -249,11 +249,10 @@ const TermsPolicyPage = () => {
 
               <div className="space-y-2 text-slate-300 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
                 <p className="font-bold text-white text-xs mb-1">Generation Rules:</p>
-                <p>1. <strong>First Generation:</strong> The direct referrer receives a $50 one-time bonus after the referred investor maintains at least $300 for 24 hours without a withdrawal. The $0.20 reward starts after qualification and is paid every 24 hours while eligible.</p>
-                <p>2. <strong>Second Generation:</strong> Only the Second Generation investor's direct referrer receives the $50 bonus and $0.20 daily reward.</p>
+                <p>1. <strong>Direct reward:</strong> Once the referred investor maintains at least $300 principal for 24 hours without withdrawal, a Micro referrer receives $25. A Macro referrer receives $25 for a Micro referral or $50 for a Macro referral. Below $300 there is no direct bonus.</p>
+                <p>2. <strong>Passive rewards:</strong> Only eligible Macro referrers receive $0.20 per qualifying direct referral; Micro referrers receive no passive reward.</p>
                 <p>3. <strong>Generation Exclusion:</strong> First Generation users do not receive rewards from Second Generation investors.</p>
                 <p>4. <strong>Direct Qualification:</strong> Referral rewards are provided only for qualifying direct referrals. If the referred investor's main balance drops below $300, recurring rewards pause and restart after another 24-hour qualifying period once restored.</p>
-                <p className="text-amber-400 font-semibold text-[11px]">5. Note: The previous $25 bonus has been completely removed.</p>
               </div>
             </div>
 

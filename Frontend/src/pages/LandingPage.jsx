@@ -48,7 +48,7 @@ const LandingPage = () => {
       id: 2,
       title: 'Stated Daily Step Yield',
       subtitle: '24-Hour Automated Ledger Activation',
-      description: 'After activation, the stated daily return is $1 per complete $100 of main balance plus retained profit. Referral balance is excluded; payments pause if main balance falls below $300.',
+      description: 'After activation, the stated daily return is $1 per complete $100 of main balance plus retained profit. Referral balance is excluded; the qualifying main balance is $100 for Micro or $300 for Macro.',
       badge: 'Promised Return',
       gradient: 'from-emerald-950/80 via-slate-900 to-teal-950/60',
       border: 'border-emerald-500/40',
@@ -57,9 +57,9 @@ const LandingPage = () => {
     },
     {
       id: 3,
-      title: 'Direct $50 Referral Rewards',
-      subtitle: 'Flat Direct Sponsor Payouts',
-      description: 'Invite new investors to MonexaFX. Earn a $50 USDT flat cash bonus plus $0.20 daily passive payments for qualifying $300+ deposits.',
+      title: 'Direct Referral Rewards',
+      subtitle: 'Plan-Based Sponsor Payouts',
+      description: 'Qualifying direct bonuses are $25 or $50 depending on both plans. Eligible Macro referrers may also receive daily passive rewards; Micro referrers do not.',
       badge: 'Network Growth',
       gradient: 'from-purple-950/80 via-slate-900 to-indigo-950/60',
       border: 'border-purple-500/40',
@@ -181,7 +181,7 @@ const LandingPage = () => {
               to={isAuthenticated ? portalPath : '/register'}
               className="btn-neon-primary w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
             >
-              <span>{isAuthenticated ? 'Open Portal' : 'Start Investing ($300 Min)'}</span>
+              <span>{isAuthenticated ? 'Open Portal' : 'Explore Plans ($100 Min)'}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
@@ -199,7 +199,7 @@ const LandingPage = () => {
           <div className="neon-card p-5 rounded-2xl border border-cyan-500/20">
             <DollarSign className="w-8 h-8 text-cyan-400 mb-3" />
             <h3 className="text-base font-bold text-white mb-1">$100-Step Daily Returns</h3>
-            <p className="text-xs text-slate-400">$1 per complete $100 of main balance plus retained profit every 24 hours after activation; referral balance excluded. Main balance must remain at least $300.</p>
+            <p className="text-xs text-slate-400">$1 per complete $100 of main balance plus retained profit every 24 hours after activation; referral balance excluded. Main balance must remain at least $100 for Micro or $300 for Macro.</p>
           </div>
           <div className="neon-card p-5 rounded-2xl border border-cyan-500/20">
             <Lock className="w-8 h-8 text-emerald-400 mb-3" />
