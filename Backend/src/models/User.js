@@ -79,6 +79,12 @@ const userSchema = new mongoose.Schema(
       enum: ['user', 'admin'],
       default: 'user',
     },
+    investmentPlan: {
+      type: String,
+      enum: ['MICRO', 'MACRO', 'PENDING'],
+    },
+    macroConvertedAt: Date,
+    referralQualifiedAt: Date,
     referralCode: {
       type: String,
       unique: true,

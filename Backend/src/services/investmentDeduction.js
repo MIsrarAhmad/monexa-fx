@@ -3,8 +3,9 @@ import User from '../models/User.js';
 import Wallet from '../models/Wallet.js';
 import Transaction from '../models/Transaction.js';
 import Notification from '../models/Notification.js';
-import { MINIMUM_INITIAL_DEPOSIT } from '../config/constants.js';
 import { deliverNotificationPush } from './notificationService.js';
+import { MINIMUM_INITIAL_DEPOSIT } from '../config/constants.js';
+import { getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
 
 export class InvestmentDeductionError extends Error {
   constructor(status, message) {
@@ -52,6 +53,9 @@ export const deductInvestment = async ({ userId, adminId, requestId, amount, rea
         }
         const user = await User.findOne({ _id: userId, role: 'user' }).session(session);
         if (!user) throw new InvestmentDeductionError(404, 'User not found.');
+        const plan = getEffectivePlan(user);
+        if (plan === 'PENDING') throw new InvestmentDeductionError(409, 'User has not selected an investment plan.');
+        const minimum = getPlanMinimumInvestment(plan);
         const wallet = await Wallet.findOne({ user: userId }).session(session);
         if (!wallet) throw new InvestmentDeductionError(404, 'User wallet not found.');
         if (!Number.isFinite(wallet.mainBalance) || wallet.mainBalance < 0) {
@@ -62,7 +66,11 @@ export const deductInvestment = async ({ userId, adminId, requestId, amount, rea
           throw new InvestmentDeductionError(400, 'Insufficient investment balance.');
         }
         wallet.mainBalance = normalizeCentNoise(before - value, before);
-        if (wallet.mainBalance < MINIMUM_INITIAL_DEPOSIT) {
+        if (plan === 'MICRO' && before >= MINIMUM_INITIAL_DEPOSIT && wallet.mainBalance < MINIMUM_INITIAL_DEPOSIT) {
+          user.referralQualifiedAt = null;
+          await user.save({ session });
+        }
+        if (wallet.mainBalance < minimum) {
           wallet.yieldPaused = true;
           wallet.nextYieldAt = null;
         }
@@ -77,7 +85,7 @@ export const deductInvestment = async ({ userId, adminId, requestId, amount, rea
         await transaction.save({ session });
         notification = new Notification({
           user: userId, type: 'INVESTMENT_DEDUCTION', title: 'Investment balance adjusted',
-          message: `$${value.toFixed(2)} USDT was deducted from your investment balance by an administrator.${wallet.mainBalance < MINIMUM_INITIAL_DEPOSIT ? ' Profit is paused while investment is below $300.' : ''}`,
+          message: `$${value.toFixed(2)} USDT was deducted from your investment balance by an administrator.${wallet.mainBalance < minimum ? ` Profit is paused while investment is below $${minimum}.` : ''}`,
           url: '/transactions',
         });
         await notification.save({ session });

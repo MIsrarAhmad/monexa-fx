@@ -21,6 +21,12 @@ export const createStripeTestSession = async (req, res, next) => {
         error: "Unauthorized access. User authentication required.",
       });
     }
+    if (req.user.investmentPlan === 'PENDING' || req.user.investmentPlan === 'MICRO') {
+      return res.status(409).json({
+        success: false,
+        error: 'This test checkout is not available for the selected investment plan.',
+      });
+    }
 
     if (!amount || Number(amount) < MINIMUM_DEPOSIT_AMOUNT) {
       return res.status(400).json({

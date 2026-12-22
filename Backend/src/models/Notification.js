@@ -26,6 +26,7 @@ const notificationSchema = new mongoose.Schema(
         'NEW_REGISTRATION',
         'EMAIL_VERIFIED',
         'KYC_VERIFIED',
+        'PLAN_CONVERSION',
       ],
       required: true,
     },

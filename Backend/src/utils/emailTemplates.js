@@ -58,7 +58,7 @@ export const welcomeEmailTemplate = (name, referralCode) => {
       <div style="color:#087e9d;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:1px;">${escapeHtml(referralCode)}</div>
     </div>
     <p style="${paragraphStyle}">Share your referral code with friends to introduce them to Monexa FX. Referral rewards are subject to the program’s eligibility and holding rules.</p>
-    <p style="margin:0;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;">The minimum qualifying main balance for daily yield eligibility is <strong style="color:#10243a;">$300 USDT</strong>. Please review the Terms &amp; Policy in your account for full details.</p>
+    <p style="margin:0;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;">The minimum qualifying main balance is $100 for Micro or $300 for Macro. Please review the Terms &amp; Policy for details.</p>
   `;
   return baseLayout(content, `Welcome to Monexa FX, ${escapeHtml(name)}. Your account is ready.`);
 };
@@ -121,7 +121,7 @@ export const depositApprovedTemplate = (name, amount) => {
       <p style="margin:0 0 5px;color:#164e63;"><strong>Status:</strong> <span style="color:#15803d;font-weight:700;">APPROVED</span></p>
       <p style="margin:0;color:#164e63;"><strong>Credited amount:</strong> $${escapeHtml(amount)} USDT</p>
     </div>
-    <p style="margin:0;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;">After activation, the stated daily return is $1 for each complete $100 of main balance plus retained profit; referral balance is excluded. Profit withdrawals can lower the daily amount. Eligibility pauses if the main balance falls below $300; restoring it starts a new 24-hour period, with no backdated payments.</p>
+    <p style="margin:0;color:#334155;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;">After activation, the stated daily return is $1 for each complete $100 of main balance plus retained profit; referral balance is excluded. Profit withdrawals can lower the daily amount. Eligibility pauses below your plan's main-balance minimum ($100 Micro, $300 Macro); restoring it starts a new 24-hour period, with no backdated payments.</p>
   `;
   return baseLayout(content, `Your deposit of $${escapeHtml(amount)} USDT has been credited.`);
 };

@@ -10,6 +10,7 @@ import {
 import { notifyUser } from '../services/notificationService.js';
 import { sendTransactionEmail } from '../utils/transactionEmail.js';
 import { expireWithdrawalGracePeriod, getWithdrawalEligibility } from '../utils/withdrawalRules.js';
+import { MicroWithdrawalError, requestMicroWithdrawal } from '../services/microWithdrawal.js';
 
 // @desc    Submit Cashout/Withdrawal Request (Sends to Admin Pending Queue)
 // @route   POST /api/withdrawals/request
@@ -39,6 +40,18 @@ export const requestWithdrawal = async (req, res, next) => {
     const targetAccount = typeof receiverAccount === 'string' ? receiverAccount.trim() : '';
     if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(targetAccount)) {
       return res.status(400).json({ success: false, error: 'Please provide a valid USDT TRC20 receiving address.' });
+    }
+
+    if (user.investmentPlan === 'MICRO') {
+      const result = await requestMicroWithdrawal({
+        userId: req.user._id, amount: withdrawAmount, receiverAddress: targetAccount,
+      });
+      void sendTransactionEmail(result.transaction, 'requested', result.user);
+      return res.status(200).json({
+        success: true,
+        message: 'Withdrawal request submitted for Admin review. Reserved funds temporarily.',
+        data: { transaction: result.transaction, netAmount: result.netAmount, walletStatus: result.walletStatus },
+      });
     }
 
     const wallet = await Wallet.findOne({ user: req.user._id });
@@ -163,6 +176,9 @@ export const requestWithdrawal = async (req, res, next) => {
       },
     });
   } catch (error) {
+    if (error instanceof MicroWithdrawalError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
     next(error);
   }
 };

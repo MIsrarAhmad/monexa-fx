@@ -37,6 +37,17 @@ test('grace, profit threshold and completed unlock eligibility have correct boun
   assert.equal(get({ now: now + 3600000, permanentlyUnlocked: true }).canWithdraw, true);
 });
 
+test('Micro unlock is based on $30 earned investment profit, not referral credits', () => {
+  const user = { investmentPlan: 'MICRO', firstDepositAt: new Date('2026-01-01'), hasUsedGracePeriod: true };
+  const get = (earned, counter = 100) => getWithdrawalEligibility({
+    user, wallet: { microInvestmentProfitEarned: earned, unwithdrawnProfitCounter: counter },
+    priorWithdrawalCount: 0, permanentlyUnlocked: false, now: Date.parse('2026-01-05'),
+  });
+  assert.equal(get(29.99).canWithdraw, false);
+  assert.equal(get(30, 0).canWithdraw, true);
+  assert.equal(get(30, 0).permanentlyUnlocked, true);
+});
+
 test('qualifying request unlocks only after approval; rejected and grace-only requests do not', async (t) => {
   const user = { _id: 'user-id', kycStatus: 'APPROVED', hasUsedGracePeriod: true, save: async () => {} };
   const wallet = { mainBalance: 300, profitBalance: 60, referralBalance: 0, unwithdrawnProfitCounter: 60, save: async () => {} };

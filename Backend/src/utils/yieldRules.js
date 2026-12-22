@@ -1,19 +1,14 @@
 import { MINIMUM_INITIAL_DEPOSIT, REFERRAL_DAILY_PASSIVE_USD } from '../config/constants.js';
+import { decimalParts, getPlanMinimumInvestment } from './investmentPlanRules.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
-const decimalParts = (amount) => {
-  const [mantissa, exponent = '0'] = amount.toString().split('e');
-  const [whole, fractional = ''] = mantissa.split('.');
-  return { digits: BigInt(whole + fractional), exponent: Number(exponent) - fractional.length };
-};
-
-export const calculateDailyYield = (mainBalance, profitBalance) => {
+export const calculateDailyYield = (mainBalance, profitBalance, plan = 'MACRO') => {
   if (!Number.isFinite(mainBalance) || mainBalance < 0
     || !Number.isFinite(profitBalance) || profitBalance < 0) {
     throw new Error('Invalid balance for daily yield calculation');
   }
-  if (mainBalance < MINIMUM_INITIAL_DEPOSIT) return 0;
+  if (mainBalance < getPlanMinimumInvestment(plan)) return 0;
   const main = decimalParts(mainBalance);
   const profit = decimalParts(profitBalance);
   const exponent = Math.min(main.exponent, profit.exponent, 0);
@@ -25,7 +20,7 @@ export const calculateDailyYield = (mainBalance, profitBalance) => {
   return Number(steps);
 };
 
-export const getMonthlyProfitForecast = ({ mainBalance, profitBalance, hasWallet, yieldPaused, nextYieldAt, credited, now }) => {
+export const getMonthlyProfitForecast = ({ mainBalance, profitBalance, hasWallet, yieldPaused, nextYieldAt, credited, now, plan = 'MACRO' }) => {
   const date = new Date(now);
   const starts = Array.from({ length: 5 }, (_, index) => (
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + index, 1)
@@ -36,10 +31,11 @@ export const getMonthlyProfitForecast = ({ mainBalance, profitBalance, hasWallet
   }));
   let status = 'AVAILABLE';
 
-  if (!hasWallet) status = 'WALLET_MISSING';
+  if (plan === 'PENDING') status = 'PLAN_REQUIRED';
+  else if (!hasWallet) status = 'WALLET_MISSING';
   else if (!Number.isFinite(mainBalance) || mainBalance < 0
     || !Number.isFinite(profitBalance) || profitBalance < 0) status = 'BALANCE_UNAVAILABLE';
-  else if (mainBalance < MINIMUM_INITIAL_DEPOSIT) {
+  else if (mainBalance < getPlanMinimumInvestment(plan)) {
     months.forEach((month) => { month.estimated = 0; });
   } else {
     const next = nextYieldAt ? new Date(nextYieldAt).getTime() : NaN;
@@ -50,7 +46,7 @@ export const getMonthlyProfitForecast = ({ mainBalance, profitBalance, hasWallet
       for (let due = Math.max(now, next); due < starts[4]; due += DAY_IN_MS) {
         const index = starts.findIndex((start, position) => position < 4 && due >= start && due < starts[position + 1]);
         if (index >= 0) {
-          const daily = calculateDailyYield(mainBalance, projectedProfit);
+          const daily = calculateDailyYield(mainBalance, projectedProfit, plan);
           amounts[index] += daily;
           projectedProfit += daily;
         }
@@ -75,7 +71,7 @@ export const getMonthlyProfitForecast = ({ mainBalance, profitBalance, hasWallet
   };
 };
 
-export const getMonthlyPassiveReferralForecast = ({ referrals, credited, now }) => {
+export const getMonthlyPassiveReferralForecast = ({ referrals, credited, now, plan = 'MACRO' }) => {
   const date = new Date(now);
   const starts = Array.from({ length: 5 }, (_, index) => (
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + index, 1)
@@ -83,7 +79,7 @@ export const getMonthlyPassiveReferralForecast = ({ referrals, credited, now }) 
   const counts = [0, 0, 0, 0];
   let status = 'AVAILABLE';
   let eligibleCount = 0;
-  for (const referral of referrals) {
+  for (const referral of plan === 'MACRO' ? referrals : []) {
     if (!referral.hasTriggeredInitialBonus) continue;
     if (!Number.isFinite(referral.mainBalance) || referral.mainBalance < 0) {
       status = 'BALANCE_UNAVAILABLE';

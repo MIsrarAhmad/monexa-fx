@@ -20,6 +20,7 @@ const transactionSchema = new mongoose.Schema(
         'WITHDRAWAL_REJECTED',
         'PLATFORM_FEE',
         'ADMIN_INVESTMENT_DEDUCTION',
+        'PLAN_CONVERSION',
       ],
       required: true,
     },
@@ -67,6 +68,14 @@ const transactionSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    withdrawalPlan: {
+      type: String,
+      enum: ['MICRO', 'MACRO'],
+    },
+    conversionMainBefore: Number,
+    conversionProfitBefore: Number,
+    conversionMainAfter: Number,
+    conversionProfitAfter: Number,
     profitUnlockReviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

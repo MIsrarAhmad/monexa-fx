@@ -2,8 +2,9 @@ import mongoose from 'mongoose';
 import Transaction from '../models/Transaction.js';
 import Wallet from '../models/Wallet.js';
 import User from '../models/User.js';
-import { MINIMUM_INITIAL_DEPOSIT } from '../config/constants.js';
 import { getMinimumDepositForBalance } from '../utils/depositRules.js';
+import { MINIMUM_INITIAL_DEPOSIT } from '../config/constants.js';
+import { addBalancesExactly, getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -48,6 +49,10 @@ export const resolveDeposit = async ({
       const wallet = await Wallet.findOne({ user: transaction.user }).session(session);
       if (!wallet) throw new DepositResolutionError(404, 'User wallet record not found.');
       const user = await User.findById(transaction.user).session(session);
+      if (!user) throw new DepositResolutionError(404, 'User account not found.');
+      const plan = getEffectivePlan(user);
+      if (plan === 'PENDING') throw new DepositResolutionError(409, 'Select an investment plan before resolving this deposit.');
+      const threshold = getPlanMinimumInvestment(plan);
       let amount = transaction.amount;
       if (gatewayAmount !== undefined) {
         amount = Number(gatewayAmount);
@@ -76,14 +81,18 @@ export const resolveDeposit = async ({
         }
       }
       const corrected = transaction.originalSubmittedAmount != null;
-      const minimum = transaction.minimumRequiredAtSubmission ?? getMinimumDepositForBalance(wallet.mainBalance);
+      const minimum = transaction.minimumRequiredAtSubmission ?? getMinimumDepositForBalance(wallet.mainBalance, plan);
       if (gatewayAmount === undefined && !corrected && amount < minimum) {
         throw new DepositResolutionError(400, `This deposit is below the required minimum of $${minimum.toFixed(2)} USDT.`);
       }
 
       const previousBalance = wallet.mainBalance;
-      wallet.mainBalance += amount;
-      if (previousBalance < MINIMUM_INITIAL_DEPOSIT && wallet.mainBalance >= MINIMUM_INITIAL_DEPOSIT) {
+      wallet.mainBalance = plan === 'MICRO' ? addBalancesExactly(wallet.mainBalance, amount) : wallet.mainBalance + amount;
+      if (plan === 'MICRO' && previousBalance < MINIMUM_INITIAL_DEPOSIT && wallet.mainBalance >= MINIMUM_INITIAL_DEPOSIT) {
+        user.referralQualifiedAt = new Date();
+        await user.save({ session });
+      }
+      if (previousBalance < threshold && wallet.mainBalance >= threshold) {
         const approvedAt = new Date();
         if (user) {
           user.firstDepositAt = approvedAt;

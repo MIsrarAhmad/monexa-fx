@@ -15,6 +15,9 @@ import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { DepositResolutionError, resolveDeposit } from '../services/depositResolution.js';
 import { getMonthlyProfitForecast, getMonthlyPassiveReferralForecast } from '../utils/yieldRules.js';
 import { deductInvestment, InvestmentDeductionError } from '../services/investmentDeduction.js';
+import { resolveMicroWithdrawal } from '../services/microWithdrawalResolution.js';
+import { MicroWithdrawalError } from '../services/microWithdrawal.js';
+import { getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -202,12 +205,15 @@ export const getAdminStats = async (req, res, next) => {
       User.aggregate([
         { $match: { role: 'user' } },
         { $lookup: { from: Wallet.collection.name, localField: '_id', foreignField: 'user', as: 'wallet' } },
-        { $set: { main: { $ifNull: [{ $arrayElemAt: ['$wallet.mainBalance', 0] }, 0] } } },
+        { $set: {
+          main: { $ifNull: [{ $arrayElemAt: ['$wallet.mainBalance', 0] }, 0] },
+          minimum: { $cond: [{ $eq: ['$investmentPlan', 'MICRO'] }, 100, MINIMUM_INITIAL_DEPOSIT] },
+        } },
         { $group: {
           _id: null,
           totalUsers: { $sum: 1 },
-          fullyInvestedCount: { $sum: { $cond: [{ $gte: ['$main', MINIMUM_INITIAL_DEPOSIT] }, 1, 0] } },
-          partiallyInvestedCount: { $sum: { $cond: [{ $and: [{ $gt: ['$main', 0] }, { $lt: ['$main', MINIMUM_INITIAL_DEPOSIT] }] }, 1, 0] } },
+          fullyInvestedCount: { $sum: { $cond: [{ $gte: ['$main', '$minimum'] }, 1, 0] } },
+          partiallyInvestedCount: { $sum: { $cond: [{ $and: [{ $gt: ['$main', 0] }, { $lt: ['$main', '$minimum'] }] }, 1, 0] } },
           zeroInvestedCount: { $sum: { $cond: [{ $lte: ['$main', 0] }, 1, 0] } },
         } },
       ]),
@@ -485,11 +491,13 @@ export const getAdminUserOverview = async (req, res, next) => {
         nextYieldAt: '$wallet.nextYieldAt',
         yieldPaused: '$wallet.yieldPaused',
         unwithdrawnProfitCounter: { $ifNull: ['$wallet.unwithdrawnProfitCounter', 0] },
+        microInvestmentProfitEarned: { $ifNull: ['$wallet.microInvestmentProfitEarned', 0] },
+        minimumInvestment: { $cond: [{ $eq: ['$investmentPlan', 'MICRO'] }, 100, MINIMUM_INITIAL_DEPOSIT] },
         hasWallet: { $ne: [{ $ifNull: ['$wallet._id', null] }, null] },
       } },
       { $set: { status: { $switch: {
         branches: [
-          { case: { $gte: ['$mainBalance', MINIMUM_INITIAL_DEPOSIT] }, then: 'ACTIVE_QUALIFIED' },
+          { case: { $gte: ['$mainBalance', '$minimumInvestment'] }, then: 'ACTIVE_QUALIFIED' },
           { case: { $gt: ['$mainBalance', 0] }, then: 'BELOW_THRESHOLD' },
         ],
         default: 'UNINVESTED',
@@ -501,7 +509,7 @@ export const getAdminUserOverview = async (req, res, next) => {
         users: [
           { $skip: (page - 1) * pageSize },
           { $limit: pageSize },
-          { $project: { _id: 1, name: 1, email: 1, country: 1, createdAt: 1, emailVerified: 1, mainBalance: 1, profitBalance: 1, referralBalance: 1, nextYieldAt: 1, yieldPaused: 1, status: 1, kycStatus: 1, firstDepositAt: 1, hasUsedGracePeriod: 1, unwithdrawnProfitCounter: 1, hasWallet: 1 } },
+          { $project: { _id: 1, name: 1, email: 1, country: 1, createdAt: 1, emailVerified: 1, investmentPlan: 1, minimumInvestment: 1, microInvestmentProfitEarned: 1, mainBalance: 1, profitBalance: 1, referralBalance: 1, nextYieldAt: 1, yieldPaused: 1, status: 1, kycStatus: 1, firstDepositAt: 1, hasUsedGracePeriod: 1, unwithdrawnProfitCounter: 1, hasWallet: 1 } },
         ],
       } },
     ];
@@ -514,6 +522,8 @@ export const getAdminUserOverview = async (req, res, next) => {
       data: {
         users: users.map((user) => {
           const totals = totalsByUser.get(user._id.toString()) || {};
+          const plan = getEffectivePlan(user);
+          const minimum = plan === 'PENDING' ? MINIMUM_INITIAL_DEPOSIT : getPlanMinimumInvestment(plan);
           const walletTotal = user.mainBalance + user.profitBalance + user.referralBalance;
           const eligibility = getWithdrawalEligibility({
             user, wallet: user, priorWithdrawalCount: totals.priorWithdrawalCount || 0,
@@ -528,6 +538,8 @@ export const getAdminUserOverview = async (req, res, next) => {
             userId: user._id,
             name: user.name,
             email: user.email,
+            investmentPlan: plan,
+            minimumInvestment: minimum,
             emailVerified: user.emailVerified !== false,
             isKycVerified: user.kycStatus === 'APPROVED',
             hasCompletedDeposit: (totals.depositCompletedCount || 0) > 0,
@@ -545,14 +557,14 @@ export const getAdminUserOverview = async (req, res, next) => {
             monthlyProfit: getMonthlyProfitForecast({
               mainBalance: user.mainBalance, profitBalance: user.profitBalance, hasWallet: user.hasWallet,
               yieldPaused: user.yieldPaused, nextYieldAt: user.nextYieldAt,
-              credited: totals.currentMonthProfit || 0, now,
+              credited: totals.currentMonthProfit || 0, now, plan,
             }),
             mainBalance: user.mainBalance,
             walletTotal,
             requestableGross: withdrawalEligibility === 'ELIGIBLE' ? Math.max(0, walletTotal) : 0,
             withdrawalEligibility,
             status: user.status,
-            remainingToMinThreshold: Math.max(0, Number((MINIMUM_INITIAL_DEPOSIT - user.mainBalance).toFixed(2))),
+            remainingToMinThreshold: Math.max(0, Number((minimum - user.mainBalance).toFixed(2))),
           };
         }),
         pagination: { page, pageSize, total, pages: Math.ceil(total / pageSize) },
@@ -637,7 +649,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     }
 
     const user = await User.findOne({ _id: userId, role: 'user' })
-      .select('_id name email createdAt referralCode emailVerified kycStatus firstDepositAt hasUsedGracePeriod')
+      .select('_id name email createdAt referralCode emailVerified kycStatus firstDepositAt hasUsedGracePeriod investmentPlan')
       .lean();
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found.' });
@@ -646,7 +658,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const pageSize = 100;
     const type = typeof req.query.type === 'string' ? req.query.type : '';
-    if (type && !['DEPOSIT', 'WITHDRAWAL_REQUEST', 'DAILY_YIELD', 'REFERRAL_DIRECT_BONUS', 'REFERRAL_DAILY_PASSIVE', 'ADMIN_INVESTMENT_DEDUCTION'].includes(type)) {
+    if (type && !['DEPOSIT', 'WITHDRAWAL_REQUEST', 'DAILY_YIELD', 'REFERRAL_DIRECT_BONUS', 'REFERRAL_DAILY_PASSIVE', 'ADMIN_INVESTMENT_DEDUCTION', 'PLAN_CONVERSION'].includes(type)) {
       return res.status(400).json({ success: false, error: 'Invalid transaction type.' });
     }
     const transactionFilter = { user: user._id, ...(type ? { type } : {}) };
@@ -655,12 +667,12 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     const currentMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
     const [wallet, totalsByUser, transactionCount, transactions, referrals] = await Promise.all([
       Wallet.findOne({ user: user._id })
-        .select('mainBalance profitBalance referralBalance unwithdrawnProfitCounter nextYieldAt yieldPaused')
+        .select('mainBalance profitBalance referralBalance unwithdrawnProfitCounter microInvestmentProfitEarned nextYieldAt yieldPaused')
         .lean(),
       getUserFinancialTotals([user._id], currentMonthStart, now),
       Transaction.countDocuments(transactionFilter),
       Transaction.find(transactionFilter)
-        .select('type amount originalSubmittedAmount depositCorrectionReason depositCorrectedAt depositCorrectedBy deductionBy deductionReason deductionBalanceBefore deductionBalanceAfter netAmount feeDeducted status description txHash paymentMethod createdAt')
+        .select('type amount originalSubmittedAmount depositCorrectionReason depositCorrectedAt depositCorrectedBy deductionBy deductionReason deductionBalanceBefore deductionBalanceAfter conversionMainBefore conversionProfitBefore conversionMainAfter conversionProfitAfter netAmount feeDeducted status description txHash paymentMethod createdAt')
         .populate('depositCorrectedBy deductionBy', 'name email')
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * pageSize)
@@ -670,6 +682,8 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
         .populate('referredUser', 'name email').lean(),
     ]);
     const totals = totalsByUser.get(user._id.toString()) || {};
+    const plan = getEffectivePlan(user);
+    const minimum = plan === 'PENDING' ? MINIMUM_INITIAL_DEPOSIT : getPlanMinimumInvestment(plan);
     const referredIds = referrals.map((referral) => referral.referredUser?._id).filter(Boolean);
     const referredWallets = referredIds.length
       ? await Wallet.find({ user: { $in: referredIds } }).select('user mainBalance').lean()
@@ -706,16 +720,16 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     const investmentForecast = getMonthlyProfitForecast({
       mainBalance: wallet?.mainBalance, profitBalance: wallet?.profitBalance, hasWallet: Boolean(wallet),
       yieldPaused: wallet?.yieldPaused, nextYieldAt: wallet?.nextYieldAt,
-      credited: totals.currentMonthProfit || 0, now,
+      credited: totals.currentMonthProfit || 0, now, plan,
     });
     const referralForecast = getMonthlyPassiveReferralForecast({
-      referrals: members, credited: totals.currentMonthPassiveReferral || 0, now,
+      referrals: members, credited: totals.currentMonthPassiveReferral || 0, now, plan,
     });
 
     res.status(200).json({
       success: true,
       data: {
-        user: { _id: user._id, name: user.name, email: user.email, createdAt: user.createdAt, referralCode: user.referralCode },
+        user: { _id: user._id, name: user.name, email: user.email, createdAt: user.createdAt, referralCode: user.referralCode, investmentPlan: plan },
         summary: {
           totalDeposited: totals.totalDeposited || 0,
           totalProfit: totals.totalProfit || 0,
@@ -747,12 +761,12 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
             referral: wallet?.referralBalance || 0,
           },
           profitTimer: {
-            threshold: MINIMUM_INITIAL_DEPOSIT,
+            threshold: minimum,
             remainingToThreshold: Math.max(
               0,
-              Number((MINIMUM_INITIAL_DEPOSIT - (wallet?.mainBalance || 0)).toFixed(2))
+              Number((minimum - (wallet?.mainBalance || 0)).toFixed(2))
             ),
-            isPaused: !wallet || wallet.mainBalance < MINIMUM_INITIAL_DEPOSIT || wallet.yieldPaused,
+            isPaused: !wallet || wallet.mainBalance < minimum || wallet.yieldPaused,
             nextProfitAt: wallet?.nextYieldAt || null,
           },
         },
@@ -1091,6 +1105,17 @@ export const processWithdrawalAction = async (req, res, next) => {
       return res.status(400).json({ success: false, error: `Transaction already ${transaction.status.toLowerCase()}` });
     }
 
+    if (transaction.withdrawalPlan === 'MICRO') {
+      const resolved = await resolveMicroWithdrawal({ transactionId, action, payoutTxHash });
+      return res.status(200).json({
+        success: true,
+        message: action === 'REJECT'
+          ? 'Withdrawal rejected. Reserved funds have been restored to the wallet.'
+          : 'Withdrawal request marked completed.',
+        data: resolved,
+      });
+    }
+
     const wallet = await Wallet.findOne({ user: transaction.user });
     if (!wallet) {
       return res.status(404).json({ success: false, error: 'User wallet record not found' });
@@ -1173,6 +1198,9 @@ export const processWithdrawalAction = async (req, res, next) => {
       data: transaction,
     });
   } catch (error) {
+    if (error instanceof MicroWithdrawalError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
     next(error);
   }
 };

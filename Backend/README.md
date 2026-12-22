@@ -55,6 +55,24 @@ administrator's status and does not independently confirm an on-chain transfer.
 Transaction emails are best-effort: delivery failures are logged and do not
 roll back transactions, and there is no automatic delivery retry queue.
 
+New users select a Micro or Macro investment plan; existing users without a
+stored plan are treated as Macro. Micro starts with $100–$200 principal,
+earns $1 per complete $100 of principal and retained investment profit per
+day, and pauses profit when principal falls below $100. After the initial
+24-hour withdrawal grace period, $30 of cumulative investment profit unlocks
+Micro withdrawals; referral earnings do not count toward this threshold.
+Micro accounts do not earn passive referral income. Direct referral bonuses
+require the referred user to maintain at least $300 principal for 24 hours:
+the bonus is $25, except a Macro referrer earns $50 for a Macro referral.
+
+Micro users may choose to convert when principal plus retained investment
+profit reaches $300. Only enough retained profit to reach $300 principal is
+transferred; remaining profit stays in the profit balance. Macro withdrawal
+rules then apply. Conversion saves the wallet, audit record and in-app
+notification together, and attempts an email after commit; email is not
+retried automatically. Micro financial operations and conversion require
+MongoDB transactions. Deploy the backend before the frontend.
+
 New registrations create in-app notifications for administrator accounts;
 push delivery is best-effort and requires an enabled subscription. Approved
 KYC records are available to administrators under the Verified KYC section.

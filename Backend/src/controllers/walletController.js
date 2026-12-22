@@ -1,13 +1,10 @@
 import Wallet from '../models/Wallet.js';
 import User from '../models/User.js';
 import Transaction from '../models/Transaction.js';
-import {
-  MINIMUM_INITIAL_DEPOSIT,
-  WITHDRAWAL_LOCK_PROFIT_TARGET,
-  WITHDRAWAL_FEE_PERCENTAGE,
-} from '../config/constants.js';
+import { WITHDRAWAL_FEE_PERCENTAGE } from '../config/constants.js';
 import { getMinimumDepositForBalance } from '../utils/depositRules.js';
 import { expireWithdrawalGracePeriod, getWithdrawalEligibility } from '../utils/withdrawalRules.js';
+import { getEffectivePlan, getPlanMinimumInvestment, getPlanWithdrawalTarget } from '../utils/investmentPlanRules.js';
 
 // @desc    Get live user wallet details & audit stats
 // @route   GET /api/wallet/me
@@ -57,16 +54,29 @@ export const getTransactions = async (req, res, next) => {
 // @access  Private
 export const getTopUpInfo = async (req, res, next) => {
   try {
-    const wallet = await Wallet.findOne({ user: req.user._id });
-    const currentBalance = wallet ? wallet.mainBalance : 0;
+    const [wallet, user] = await Promise.all([
+      Wallet.findOne({ user: req.user._id }), User.findById(req.user._id),
+    ]);
+    if (!user) return res.status(404).json({ success: false, error: 'User not found.' });
+    if (!wallet) return res.status(404).json({ success: false, error: 'Wallet not found.' });
+    const plan = getEffectivePlan(user);
+    if (plan === 'PENDING') return res.status(409).json({ success: false, error: 'Select an investment plan first.' });
+    const currentBalance = wallet.mainBalance;
+    const threshold = getPlanMinimumInvestment(plan);
+    const hasPendingDeposit = plan === 'MICRO' && Boolean(await Transaction.exists({
+      user: req.user._id, type: 'DEPOSIT', status: 'PENDING',
+    }));
 
     res.status(200).json({
       success: true,
       data: {
+        investmentPlan: plan,
         currentMainBalance: currentBalance,
-        minimumRequiredThreshold: MINIMUM_INITIAL_DEPOSIT,
-        minRequiredDeposit: getMinimumDepositForBalance(currentBalance),
-        isThresholdMet: currentBalance >= MINIMUM_INITIAL_DEPOSIT,
+        minimumRequiredThreshold: threshold,
+        minRequiredDeposit: getMinimumDepositForBalance(currentBalance, plan),
+        maxInitialDeposit: plan === 'MICRO' && !user.firstDepositAt ? Math.max(0, 200 - currentBalance) : null,
+        hasPendingDeposit,
+        isThresholdMet: currentBalance >= threshold,
       },
     });
   } catch (error) {
@@ -85,6 +95,8 @@ export const getWithdrawalInfo = async (req, res, next) => {
     if (!wallet) {
       return res.status(404).json({ success: false, error: 'Wallet not found' });
     }
+    if (!user) return res.status(404).json({ success: false, error: 'User not found.' });
+    const plan = getEffectivePlan(user);
 
     const [priorWithdrawalCount, unlockedCount] = await Promise.all([
       Transaction.countDocuments({ user: req.user._id, type: 'WITHDRAWAL_REQUEST', status: { $in: ['PENDING', 'COMPLETED'] } }),
@@ -98,12 +110,14 @@ export const getWithdrawalInfo = async (req, res, next) => {
       data: {
         mainBalance: wallet.mainBalance,
         profitBalance: wallet.profitBalance,
-        unwithdrawnProfitCounter: wallet.unwithdrawnProfitCounter,
+        investmentPlan: plan,
+        minimumInvestment: plan === 'PENDING' ? null : getPlanMinimumInvestment(plan),
+        unwithdrawnProfitCounter: plan === 'MICRO' ? wallet.microInvestmentProfitEarned : wallet.unwithdrawnProfitCounter,
         referralBalance: wallet.referralBalance,
         trc20Address: wallet.trc20Address,
         withdrawalRules: {
           hasUsedGracePeriod: user.hasUsedGracePeriod || priorWithdrawalCount > 0,
-          profitLockTarget: WITHDRAWAL_LOCK_PROFIT_TARGET,
+          profitLockTarget: plan === 'PENDING' ? null : getPlanWithdrawalTarget(plan),
           ...eligibility,
           platformFeePercentage: WITHDRAWAL_FEE_PERCENTAGE * 100,
         },

@@ -44,7 +44,7 @@ test('overview returns page-scoped financial totals and no sensitive user or wal
 
   const data = await invoke(getAdminUserOverview, { page: '2', search: 'Jane.*', status: 'BELOW_THRESHOLD' });
   assert.deepEqual(data.users, [{
-    userId: id, name: 'Jane', email: 'jane@example.com', emailVerified: true, isKycVerified: true, hasCompletedDeposit: true, country: 'GB',
+    userId: id, name: 'Jane', email: 'jane@example.com', investmentPlan: 'MACRO', minimumInvestment: 300, emailVerified: true, isKycVerified: true, hasCompletedDeposit: true, country: 'GB',
     joinedAt: new Date('2024-01-01'), totalDeposited: 500, totalWithdrawn: 120,
     depositCounts: { pending: 1, approved: 0, completed: 2, rejected: 0 },
     withdrawalCounts: { pending: 0, approved: 0, completed: 1, rejected: 2 },
@@ -68,7 +68,7 @@ test('overview returns page-scoped financial totals and no sensitive user or wal
   assert.deepEqual(pipeline.find((stage) => stage.$facet).$facet.users.slice(0, 2), [{ $skip: 25 }, { $limit: 25 }]);
   assert.ok(pipeline.some((stage) => stage.$match?.status === 'BELOW_THRESHOLD'));
   const statusSwitch = pipeline.find((stage) => stage.$set?.status).$set.status.$switch;
-  assert.deepEqual(statusSwitch.branches[0].case, { $gte: ['$mainBalance', 300] });
+  assert.deepEqual(statusSwitch.branches[0].case, { $gte: ['$mainBalance', '$minimumInvestment'] });
   assert.deepEqual(statusSwitch.branches[1].case, { $gt: ['$mainBalance', 0] });
   const match = transactions.mock.calls[0].arguments[0][0].$match;
   assert.deepEqual(match.user.$in, [id]);

@@ -1,10 +1,13 @@
 import express from 'express';
 import { updateProfile, changePassword, getProfilePicture, updateProfilePicture, deleteProfilePicture } from '../controllers/userController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, requireVerifiedEmail } from '../middleware/authMiddleware.js';
 import { uploadProfilePicture } from '../middleware/uploadProfilePicture.js';
+import { selectInvestmentPlan, upgradeInvestmentPlan } from '../controllers/investmentPlanController.js';
 
 const router = express.Router();
 
+router.post('/investment-plan', protect, selectInvestmentPlan);
+router.post('/investment-plan/upgrade', protect, requireVerifiedEmail, upgradeInvestmentPlan);
 router.put('/profile', protect, updateProfile);
 router.get('/profile-picture', protect, getProfilePicture);
 router.put('/profile-picture', protect, uploadProfilePicture, updateProfilePicture);

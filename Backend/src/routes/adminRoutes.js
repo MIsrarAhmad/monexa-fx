@@ -3,6 +3,7 @@ import express from 'express';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { createWithdrawalIssueNotice, getWithdrawalIssueNotice, listWithdrawalIssueNotices } from '../controllers/withdrawalIssueController.js';
 import { createAnnouncement, getAnnouncementDispatch, listAnnouncementDispatches } from '../controllers/announcementController.js';
+import { getPlanReport } from '../controllers/planReportController.js';
 import {
   getAdminStats,
   getAdminUserOverview,
@@ -30,6 +31,7 @@ router.get('/maintenance', getMaintenanceStatus);
 // Protected Admin routes
 router.use(protect, adminOnly);
 router.get('/stats', getAdminStats);
+router.get('/plan-report', getPlanReport);
 router.get('/user-overview', getAdminUserOverview);
 router.get('/country-counts', getAdminCountryCounts);
 router.get('/referral-code', getAdminReferralCode);

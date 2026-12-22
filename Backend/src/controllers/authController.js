@@ -12,6 +12,7 @@ import { isValidPassword, PASSWORD_REQUIREMENTS } from '../utils/passwordPolicy.
 import { isValidCountryCode } from '../utils/countries.js';
 import { isValidDateOfBirth } from '../utils/dateOfBirth.js';
 import { notifyAdminsOfRegistration, notifyAdminsOfVerification } from '../services/notificationService.js';
+import { getEffectivePlan } from '../utils/investmentPlanRules.js';
 
 const createVerificationToken = () => {
   const token = crypto.randomBytes(32).toString('hex');
@@ -141,6 +142,7 @@ export const registerUser = async (req, res, next) => {
       country,
       email: normalizedEmail,
       emailVerified: false,
+      investmentPlan: 'PENDING',
       password: hashedPassword,
       referralCode: newRefCode,
       referredBy: referrerUser ? referrerUser._id : null,
@@ -226,6 +228,7 @@ export const loginUser = async (req, res, next) => {
           email: user.email,
           emailVerified: user.emailVerified !== false,
           role: user.role,
+          investmentPlan: getEffectivePlan(user),
           referralCode: user.referralCode,
           hasUsedGracePeriod: user.hasUsedGracePeriod,
           firstDepositAt: user.firstDepositAt || null,
@@ -425,6 +428,7 @@ export const getMe = async (req, res, next) => {
           email: user.email,
           emailVerified: user.emailVerified !== false,
           role: user.role,
+          investmentPlan: getEffectivePlan(user),
           referralCode: user.referralCode,
           hasUsedGracePeriod: user.hasUsedGracePeriod,
           firstDepositAt: user.firstDepositAt || null,

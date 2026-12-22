@@ -21,6 +21,10 @@ const walletSchema = new mongoose.Schema(
       type: Number,
       default: 0, // Tracks new profit accumulated toward the $50 withdrawal unlock requirement
     },
+    microInvestmentProfitEarned: {
+      type: Number,
+      default: 0,
+    },
     referralBalance: {
       type: Number,
       default: 0, // Referral commission earnings
@@ -41,6 +45,8 @@ const walletSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    lastMicroDepositSubmittedAt: Date,
+    lastReferralEvaluatedAt: Date,
     yieldPaused: {
       type: Boolean,
       default: false,

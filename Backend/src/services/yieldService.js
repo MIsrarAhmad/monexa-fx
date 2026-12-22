@@ -1,22 +1,26 @@
 // Backend/src/services/yieldService.js
+import mongoose from 'mongoose';
 import Wallet from '../models/Wallet.js';
 import User from '../models/User.js';
 import Transaction from '../models/Transaction.js';
 import Referral from '../models/Referral.js';
+import Notification from '../models/Notification.js';
 import {
-  REFERRAL_DIRECT_BONUS_FLAT,
   REFERRAL_DAILY_PASSIVE_USD,
   MINIMUM_INITIAL_DEPOSIT,
   WITHDRAWAL_GRACE_PERIOD_HOURS,
 } from '../config/constants.js';
-import { notifyUser } from './notificationService.js';
+import { notifyUser, deliverNotificationPush } from './notificationService.js';
 import { calculateDailyYield } from '../utils/yieldRules.js';
+import {
+  addBalancesExactly, getEffectivePlan, getPlanDirectReferralBonus, getPlanMinimumInvestment, planAllowsPassiveReferral,
+} from '../utils/investmentPlanRules.js';
+import { processMicroYield } from './microYield.js';
 
 export { calculateDailyYield } from '../utils/yieldRules.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
-// Check and trigger flat $50 direct referral bonuses upon completion of Grace Period 1
 export const processPendingDirectReferrals = async () => {
   const adminIds = await User.distinct('_id', { role: 'admin' });
   const pendingReferrals = await Referral.find({
@@ -25,55 +29,57 @@ export const processPendingDirectReferrals = async () => {
   });
 
   for (const ref of pendingReferrals) {
-    const userB = await User.findById(ref.referredUser);
-    const walletB = await Wallet.findOne({ user: ref.referredUser });
-
-    if (userB && walletB) {
-      const isBalanceEligible = walletB.mainBalance >= MINIMUM_INITIAL_DEPOSIT;
-      const completedFirstGracePeriod = userB.firstDepositAt
-        && Date.now() - new Date(userB.firstDepositAt).getTime() >= WITHDRAWAL_GRACE_PERIOD_HOURS * 60 * 60 * 1000;
-      const withdrawalDuringHoldingPeriod = userB.firstDepositAt
-        ? await Transaction.exists({
-          user: userB._id,
-          type: 'WITHDRAWAL_REQUEST',
-          status: { $in: ['PENDING', 'COMPLETED'] },
-          createdAt: { $gte: userB.firstDepositAt },
-        })
-        : true;
-
-      if (isBalanceEligible && completedFirstGracePeriod && !withdrawalDuringHoldingPeriod) {
-        const walletA = await Wallet.findOne({ user: ref.referrer });
-
-        if (walletA) {
-          walletA.referralBalance += REFERRAL_DIRECT_BONUS_FLAT;
-          // Increment referrer's unwithdrawn profit counter so referral rewards assist in unlocking the next cashout
-          walletA.unwithdrawnProfitCounter += REFERRAL_DIRECT_BONUS_FLAT;
-          await walletA.save();
-
-          await Transaction.create({
-            user: ref.referrer,
-            type: 'REFERRAL_DIRECT_BONUS',
-            amount: REFERRAL_DIRECT_BONUS_FLAT,
-            description: `Flat $50 direct referral reward credited upon referred user completing initial grace period hold`,
-          });
-          await notifyUser({
-            userId: ref.referrer,
-            type: 'REFERRAL_REWARD',
-            title: 'Referral reward credited',
-            message: '$50.00 USDT has been added to your referral balance.',
-            url: '/referrals',
-          });
-
-          ref.hasTriggeredInitialBonus = true;
-          ref.isPassiveEligible = true;
-          ref.lastPassivePayoutAt = new Date();
-          ref.totalEarnedFromUser += REFERRAL_DIRECT_BONUS_FLAT;
-          await ref.save();
-
-          console.log(`✅ [Referral System] Unlocked $50 direct bonus for referrer ${ref.referrer} at end of Grace Period 1!`);
-        }
-      }
+    const session = await mongoose.startSession();
+    let notification;
+    try {
+      await session.withTransaction(async () => {
+        notification = null;
+        const current = await Referral.findById(ref._id).session(session);
+        if (!current || current.hasTriggeredInitialBonus) return;
+        if (String(current.referrer) === String(current.referredUser)) throw new Error('Invalid self-referral record.');
+        const userB = await User.findById(current.referredUser).session(session);
+        const walletB = await Wallet.findOne({ user: current.referredUser }).session(session);
+        const userA = await User.findById(current.referrer).session(session);
+        const walletA = await Wallet.findOne({ user: current.referrer }).session(session);
+        if (!userA || !userB || !walletA || !walletB || userA.role === 'admin') return;
+        const referrerPlan = getEffectivePlan(userA);
+        const referredPlan = getEffectivePlan(userB);
+        if (referrerPlan === 'PENDING' || referredPlan === 'PENDING') return;
+        const startedAt = referredPlan === 'MICRO' ? userB.referralQualifiedAt : userB.firstDepositAt;
+        const startedAtMs = startedAt ? new Date(startedAt).getTime() : NaN;
+        if (walletB.mainBalance < MINIMUM_INITIAL_DEPOSIT || !Number.isFinite(startedAtMs)
+          || Date.now() - startedAtMs < WITHDRAWAL_GRACE_PERIOD_HOURS * 60 * 60 * 1000) return;
+        const withdrawal = await Transaction.exists({
+          user: userB._id, type: 'WITHDRAWAL_REQUEST', status: { $in: ['PENDING', 'COMPLETED'] },
+          createdAt: { $gte: startedAt },
+        }).session(session);
+        if (withdrawal) return;
+        const bonus = getPlanDirectReferralBonus(referrerPlan, referredPlan, walletB.mainBalance);
+        walletA.referralBalance = addBalancesExactly(walletA.referralBalance, bonus);
+        if (referrerPlan === 'MACRO') walletA.unwithdrawnProfitCounter = addBalancesExactly(walletA.unwithdrawnProfitCounter, bonus);
+        walletB.lastReferralEvaluatedAt = new Date();
+        walletB.markModified('lastReferralEvaluatedAt');
+        await walletB.save({ session });
+        await walletA.save({ session });
+        current.hasTriggeredInitialBonus = true;
+        current.isPassiveEligible = planAllowsPassiveReferral(referrerPlan);
+        current.lastPassivePayoutAt = current.isPassiveEligible ? new Date() : null;
+        current.totalEarnedFromUser += bonus;
+        await current.save({ session });
+        await new Transaction({
+          user: current.referrer, type: 'REFERRAL_DIRECT_BONUS', status: 'COMPLETED', amount: bonus,
+          description: 'Direct referral reward credited after the qualifying holding period',
+        }).save({ session });
+        notification = new Notification({
+          user: current.referrer, type: 'REFERRAL_REWARD', title: 'Referral reward credited',
+          message: `$${bonus.toFixed(2)} USDT has been added to your referral balance.`, url: '/referrals',
+        });
+        await notification.save({ session });
+      });
+    } finally {
+      await session.endSession();
     }
+    if (notification) deliverNotificationPush(ref.referrer, notification);
   }
 };
 
@@ -84,7 +90,8 @@ export const processDailyYields = async () => {
     const now = new Date();
     const legacyWallets = allWallets.filter((wallet) => (
       wallet.user
-      && wallet.mainBalance >= MINIMUM_INITIAL_DEPOSIT
+      && getEffectivePlan(wallet.user) === 'MACRO'
+      && wallet.mainBalance >= getPlanMinimumInvestment(getEffectivePlan(wallet.user))
       && !wallet.yieldPaused
       && !wallet.nextYieldAt
     ));
@@ -110,7 +117,17 @@ export const processDailyYields = async () => {
     for (const wallet of allWallets) {
       if (!wallet.user) continue;
 
-      if (wallet.mainBalance < MINIMUM_INITIAL_DEPOSIT) {
+      const plan = getEffectivePlan(wallet.user);
+      if (plan === 'PENDING') continue;
+      if (plan === 'MICRO') {
+        const amount = await processMicroYield(wallet.user._id, now);
+        if (amount > 0) {
+          processedCount++;
+          totalYieldDistributed += amount;
+        }
+        continue;
+      }
+      if (wallet.mainBalance < getPlanMinimumInvestment(plan)) {
         if (!wallet.yieldPaused || wallet.nextYieldAt) {
           wallet.yieldPaused = true;
           wallet.nextYieldAt = null;
@@ -137,11 +154,12 @@ export const processDailyYields = async () => {
 
       if (now < wallet.nextYieldAt) continue;
 
-      const yieldAmount = calculateDailyYield(wallet.mainBalance, wallet.profitBalance);
+      const yieldAmount = calculateDailyYield(wallet.mainBalance, wallet.profitBalance, plan);
 
       if (yieldAmount > 0) {
         wallet.profitBalance += yieldAmount;
         wallet.unwithdrawnProfitCounter += yieldAmount;
+        if (plan === 'MICRO') wallet.microInvestmentProfitEarned = (wallet.microInvestmentProfitEarned || 0) + yieldAmount;
         wallet.nextYieldAt = new Date(now.getTime() + DAY_IN_MS);
         await wallet.save();
 
@@ -180,6 +198,9 @@ export const processDailyYields = async () => {
     let referralBonusCount = 0;
 
     for (const ref of activeReferrals) {
+      const referrer = await User.findById(ref.referrer);
+      if (!referrer || getEffectivePlan(referrer) === 'PENDING'
+        || !planAllowsPassiveReferral(getEffectivePlan(referrer))) continue;
       const downstreamWallet = await Wallet.findOne({ user: ref.referredUser });
 
       if (downstreamWallet && downstreamWallet.mainBalance >= MINIMUM_INITIAL_DEPOSIT) {

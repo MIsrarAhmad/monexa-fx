@@ -1,11 +1,13 @@
 // src/controllers/depositController.js
 import Transaction from '../models/Transaction.js';
 import User from '../models/User.js';
-import { MINIMUM_INITIAL_DEPOSIT, OFFICIAL_TRC20_DEPOSIT_ADDRESS } from '../config/constants.js';
+import { OFFICIAL_TRC20_DEPOSIT_ADDRESS } from '../config/constants.js';
 import { notifyUser } from '../services/notificationService.js';
 import { getMinimumDepositForBalance } from '../utils/depositRules.js';
 import Wallet from '../models/Wallet.js';
 import { sendTransactionEmail } from '../utils/transactionEmail.js';
+import { getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
+import { MicroDepositError, submitMicroDeposit } from '../services/microDeposit.js';
 
 // @desc    Submit Manual USDT TRC20 Deposit Proof
 // @route   POST /api/deposits/submit
@@ -20,6 +22,10 @@ export const submitManualDeposit = async (req, res, next) => {
         success: false,
         error: 'KYC Verification required. Please complete identity verification before depositing funds.',
       });
+    }
+    const plan = getEffectivePlan(user);
+    if (plan === 'PENDING') {
+      return res.status(409).json({ success: false, error: 'Select an investment plan before depositing.' });
     }
 
     const { amount, txHash, paymentMethod, description } = req.body;
@@ -72,12 +78,26 @@ export const submitManualDeposit = async (req, res, next) => {
       });
     }
 
-    const minimumDeposit = getMinimumDepositForBalance(wallet.mainBalance);
+    if (plan === 'MICRO') {
+      const result = await submitMicroDeposit({
+        userId: req.user._id, amount: depositAmount, txHash: normalizedTxHash,
+        paymentProofUrl: req.file.path, description,
+      });
+      void sendTransactionEmail(result.transaction, 'requested', result.user);
+      return res.status(201).json({
+        success: true,
+        message: 'Deposit payment proof submitted successfully. Awaiting Admin verification.',
+        data: result.transaction,
+      });
+    }
+
+    const threshold = getPlanMinimumInvestment(plan);
+    const minimumDeposit = getMinimumDepositForBalance(wallet.mainBalance, plan);
     if (depositAmount < minimumDeposit) {
       return res.status(400).json({
         success: false,
-        error: wallet.mainBalance < MINIMUM_INITIAL_DEPOSIT
-          ? `Deposit at least $${minimumDeposit.toFixed(2)} USDT to reach the $${MINIMUM_INITIAL_DEPOSIT} investment threshold.`
+        error: wallet.mainBalance < threshold
+          ? `Deposit at least $${minimumDeposit.toFixed(2)} USDT to reach the $${threshold} investment threshold.`
           : `Every deposit must be at least $${minimumDeposit.toFixed(2)} USDT.`,
       });
     }
@@ -111,6 +131,9 @@ export const submitManualDeposit = async (req, res, next) => {
       data: transaction,
     });
   } catch (error) {
+    if (error instanceof MicroDepositError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
     next(error);
   }
 };
