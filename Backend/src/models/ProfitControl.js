@@ -12,6 +12,7 @@ const profitControlEventSchema = new mongoose.Schema({
   admin: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   paused: { type: Boolean, required: true },
+  subject: { type: String, default: '' },
   message: { type: String, default: '' },
   dispatch: { type: mongoose.Schema.Types.ObjectId, ref: 'AnnouncementDispatch', default: null },
 }, { timestamps: true });

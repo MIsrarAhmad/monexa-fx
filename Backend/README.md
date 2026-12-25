@@ -83,8 +83,11 @@ the next credit is no earlier than 24 hours after the latest applicable resume;
 paused time is not paid retroactively. Direct referral bonuses remain subject
 to the existing eligibility rules and are not paused. Global pauses queue an
 email and inbox notice for users registered when the pause is created. The
-message accepts up to 131,072 characters and the request body up to 256 KB;
-it is not unlimited. SMTP acceptance does not guarantee delivery, and the
+admin supplies an email subject of 3–100 characters and a message of
+5–131,072 characters; the request body is limited to 256 KB. Older clients
+that omit the subject use "Profit temporarily paused". Deploy the backend
+before the frontend so the custom subject is not ignored. SMTP acceptance
+does not guarantee delivery, and the
 announcement worker processes a limited number per minute. Bulk announcement
 emails, including global profit-pause emails, address each recipient by the
 name currently stored on their account. An account with a missing or blank

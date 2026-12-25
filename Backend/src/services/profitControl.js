@@ -3,6 +3,10 @@ import User from '../models/User.js';
 import { ProfitControl, ProfitControlEvent } from '../models/ProfitControl.js';
 import { AnnouncementDelivery, AnnouncementDispatch } from '../models/AnnouncementDispatch.js';
 
+export const DEFAULT_PROFIT_PAUSE_SUBJECT = 'Profit temporarily paused';
+
+const eventSubject = (event) => event.subject || (!event.user && event.paused ? DEFAULT_PROFIT_PAUSE_SUBJECT : '');
+
 export const ensureProfitControl = async () => {
   try {
     await ProfitControl.updateOne(
@@ -29,7 +33,7 @@ export const getProfitResumeTime = (control, user) => Math.max(
   user.adminProfitResumedAt ? new Date(user.adminProfitResumedAt).getTime() : 0
 );
 
-export const setProfitControl = async ({ requestId, adminId, userId = null, paused, message = '' }) => {
+export const setProfitControl = async ({ requestId, adminId, userId = null, paused, subject = !userId && paused ? DEFAULT_PROFIT_PAUSE_SUBJECT : '', message = '' }) => {
   await ensureProfitControl();
   const session = await mongoose.startSession();
   let result;
@@ -39,7 +43,7 @@ export const setProfitControl = async ({ requestId, adminId, userId = null, paus
       if (existing) {
         if (String(existing.admin) !== String(adminId)
           || String(existing.user || '') !== String(userId || '')
-          || existing.paused !== paused || existing.message !== message) {
+          || existing.paused !== paused || eventSubject(existing) !== subject || existing.message !== message) {
           throw Object.assign(new Error('This request ID belongs to another action.'), { status: 409 });
         }
         result = existing;
@@ -68,7 +72,7 @@ export const setProfitControl = async ({ requestId, adminId, userId = null, paus
         if (paused) {
           const recipients = await User.find({ role: 'user' }).select('_id').session(session).lean();
           [dispatch] = await AnnouncementDispatch.create([{
-            requestId, admin: adminId, audience: 'all', title: 'Profit temporarily paused',
+            requestId, admin: adminId, audience: 'all', title: subject,
             message, recipientCount: recipients.length, kind: 'profit_pause',
           }], { session });
           if (recipients.length) {
@@ -80,7 +84,7 @@ export const setProfitControl = async ({ requestId, adminId, userId = null, paus
         }
       }
       [result] = await ProfitControlEvent.create([{
-        requestId, admin: adminId, user: userId, paused, message, dispatch: dispatch?._id || null,
+        requestId, admin: adminId, user: userId, paused, subject, message, dispatch: dispatch?._id || null,
       }], { session });
     });
     return result;
@@ -89,7 +93,7 @@ export const setProfitControl = async ({ requestId, adminId, userId = null, paus
       const existing = await ProfitControlEvent.findOne({ requestId });
       if (existing && String(existing.admin) === String(adminId)
         && String(existing.user || '') === String(userId || '')
-        && existing.paused === paused && existing.message === message) return existing;
+        && existing.paused === paused && eventSubject(existing) === subject && existing.message === message) return existing;
     }
     throw error;
   } finally {

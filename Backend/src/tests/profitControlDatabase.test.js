@@ -60,11 +60,12 @@ test('profit controls stop credits atomically and resume without backpay', { ski
     return setProfitControl({ requestId, adminId: admin, ...options });
   };
   const message = 'Market conditions have changed. '.repeat(30);
-  const pause = await action({ paused: true, message });
-  const repeat = await setProfitControl({ requestId: requestIds[0], adminId: admin, paused: true, message });
+  const subject = 'Market holiday update';
+  const pause = await action({ paused: true, subject, message });
+  const repeat = await setProfitControl({ requestId: requestIds[0], adminId: admin, paused: true, subject, message });
   assert.equal(String(repeat._id), String(pause._id));
   await assert.rejects(
-    setProfitControl({ requestId: requestIds[0], adminId: admin, paused: true, message: 'Different message' }),
+    setProfitControl({ requestId: requestIds[0], adminId: admin, paused: true, subject, message: 'Different message' }),
     /another action/
   );
   const invalidRequestId = randomUUID();
@@ -75,6 +76,7 @@ test('profit controls stop credits atomically and resume without backpay', { ski
   assert.equal(await ProfitControlEvent.countDocuments({ requestId: invalidRequestId }), 0);
   assert.equal((await ProfitControl.findById('global')).paused, true);
   assert.equal((await AnnouncementDispatch.findById(pause.dispatch)).message, message);
+  assert.equal((await AnnouncementDispatch.findById(pause.dispatch)).title, subject);
   assert.equal(await AnnouncementDelivery.countDocuments({ dispatch: pause.dispatch }), 3);
   await User.create({
     _id: direct, name: 'New referral', email: `${direct}@example.invalid`, password: 'testing123',

@@ -106,6 +106,7 @@ test('worker creates an inbox notification and attempts email, reporting channel
   assert.equal(emails[0].to, 'alice@example.invalid');
   assert.match(emails[0].html, /Hello Alice,/);
   assert.equal(emails[1].to, 'bob@example.invalid');
+  assert.equal(emails[1].subject, 'Profit paused - MonexaFX');
   assert.match(emails[1].html, /Hello Bob,/);
   assert.match(emails[1].html, /Market holiday\./);
   assert.doesNotMatch(emails[1].html, /Hello Alice,/);
