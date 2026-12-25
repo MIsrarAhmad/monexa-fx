@@ -85,16 +85,25 @@ to the existing eligibility rules and are not paused. Global pauses queue an
 email and inbox notice for users registered when the pause is created. The
 message accepts up to 131,072 characters and the request body up to 256 KB;
 it is not unlimited. SMTP acceptance does not guarantee delivery, and the
-announcement worker processes a limited number per minute. MongoDB must be a
+announcement worker processes a limited number per minute. Bulk announcement
+emails, including global profit-pause emails, address each recipient by the
+name currently stored on their account. An account with a missing or blank
+name receives the in-app notice but no email; this is logged and shown as an
+unconfirmed email in dispatch status. MongoDB must be a
 replica set or sharded cluster: both Micro and Macro payouts and the controls
 now require transactions. Do not deploy without verifying transaction support.
 
-Trading news requires `ALPHA_VANTAGE_API_KEY` and access to the provider's
-NEWS_SENTIMENT endpoint. The running backend polls every five minutes and
-queues notifications for users registered at ingestion time, including on
-the initial backfill. Provider limits, outages and queue backlog can delay or
-omit articles; push delivery is best-effort and requires existing VAPID
-configuration and user subscriptions. Market status uses Alpha Vantage.
+The running backend polls the Federal Reserve and SEC public RSS feeds every
+five minutes without an API key. They provide official announcements, not
+comprehensive stock, forex, gold or crypto news. On each feed's first successful
+fetch, existing items are shown without notifications; later new items queue
+notifications for users registered at ingestion time. Provider outages,
+finite feed history and queue backlogs can delay or omit items. Push delivery
+is best-effort and requires existing VAPID configuration and subscriptions.
+An optional `ALPHA_VANTAGE_API_KEY` with NEWS_SENTIMENT access adds its feed;
+its first poll also queues its returned articles. The separately embedded
+TradingView news widget does not generate application notifications. Market
+status uses Alpha Vantage.
 Exchange next-bell information requires `TRADING_HOURS_API_TOKEN` and a
 TradingHours plan covering the configured markets. `TRADING_HOURS_MARKETS`
 is a comma-separated list of up to 50 provider market IDs; the default is

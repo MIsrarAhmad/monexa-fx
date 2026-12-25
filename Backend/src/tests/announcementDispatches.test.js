@@ -55,9 +55,10 @@ test('announcement request retry is idempotent and changed content cannot reuse 
 });
 
 test('announcement email escapes HTML and preserves message line breaks', () => {
-  const html = announcementEmailTemplate('<Update>', 'Hello <user>\nSecond line', 'https://monexafx.com');
+  const html = announcementEmailTemplate('<Update>', 'Hello <user>\nSecond line', '<Alice & Bob>', 'https://monexafx.com');
   assert.match(html, /&lt;Update&gt;/);
   assert.match(html, /Hello &lt;user&gt;<br>Second line/);
+  assert.match(html, /Hello &lt;Alice &amp; Bob&gt;,/);
   assert.doesNotMatch(html, /<user>/);
   assert.match(html, /https:\/\/monexafx\.com/);
 });
@@ -76,25 +77,38 @@ test('worker creates an inbox notification and attempts email, reporting channel
   const notifications = [];
   t.mock.method(Notification, 'create', async (notification) => { notifications.push(notification); return { ...notification, _id: 'notification' }; });
   t.mock.method(PushSubscription, 'find', async () => []);
-  t.mock.method(AnnouncementDispatch, 'findById', async () => ({
-    audience: 'all', title: 'Service update', message: 'We have news.',
-  }));
-  let claims = 0;
-  t.mock.method(AnnouncementDelivery, 'findOneAndUpdate', async () => {
-    if (claims++) return null;
-    return { _id: 'delivery', dispatch: 'dispatch', user: firstUser };
-  });
+  t.mock.method(AnnouncementDispatch, 'findById', async (id) => (
+    id === 'pause'
+      ? { audience: 'all', title: 'Profit paused', message: 'Market holiday.', kind: 'profit_pause' }
+      : { audience: 'all', title: 'Service update', message: 'We have news.' }
+  ));
+  const deliveries = [
+    { _id: 'delivery-1', dispatch: 'dispatch', user: firstUser },
+    { _id: 'delivery-2', dispatch: 'pause', user: secondUser },
+  ];
+  t.mock.method(AnnouncementDelivery, 'findOneAndUpdate', async () => deliveries.shift() || null);
   t.mock.method(AnnouncementDelivery, 'updateMany', async () => ({ modifiedCount: 0 }));
   const updates = [];
   t.mock.method(AnnouncementDelivery, 'updateOne', async (_filter, update) => { updates.push(update); return { modifiedCount: 1 }; });
-  t.mock.method(User, 'findOne', () => ({ select: () => ({ lean: async () => ({ _id: firstUser, email: 'user@example.invalid' }) }) }));
+  t.mock.method(User, 'findOne', ({ _id }) => ({ select: () => ({ lean: async () => (
+    String(_id) === String(firstUser)
+      ? { _id, name: 'Alice', email: 'alice@example.invalid' }
+      : { _id, name: 'Bob', email: 'bob@example.invalid' }
+  ) }) }));
 
   await processAnnouncementDispatches();
-  assert.equal(notifications.length, 1);
+  assert.equal(notifications.length, 2);
   assert.equal(notifications[0].type, 'ANNOUNCEMENT');
   assert.equal(notifications[0].message, 'We have news.');
-  assert.equal(emails.length, 1);
+  assert.match(notifications[1].message, /temporarily paused/);
+  assert.equal(emails.length, 2);
   assert.match(emails[0].html, /We have news\./);
+  assert.equal(emails[0].to, 'alice@example.invalid');
+  assert.match(emails[0].html, /Hello Alice,/);
+  assert.equal(emails[1].to, 'bob@example.invalid');
+  assert.match(emails[1].html, /Hello Bob,/);
+  assert.match(emails[1].html, /Market holiday\./);
+  assert.doesNotMatch(emails[1].html, /Hello Alice,/);
   assert.deepEqual(updates[0].$set, { status: 'done', notificationCreated: true, emailAccepted: true });
 });
 
@@ -109,7 +123,25 @@ test('worker still creates an in-app notification if legacy account has no email
   t.mock.method(AnnouncementDelivery, 'updateMany', async () => ({ modifiedCount: 0 }));
   const updates = [];
   t.mock.method(AnnouncementDelivery, 'updateOne', async (_filter, update) => { updates.push(update); return { modifiedCount: 1 }; });
-  t.mock.method(User, 'findOne', () => ({ select: () => ({ lean: async () => ({ _id: firstUser, email: null }) }) }));
+  t.mock.method(User, 'findOne', () => ({ select: () => ({ lean: async () => ({ _id: firstUser, name: 'Alice', email: null }) }) }));
+  t.mock.method(Notification, 'create', async (data) => ({ ...data, _id: 'notification' }));
+  t.mock.method(PushSubscription, 'find', async () => []);
+  await processAnnouncementDispatches();
+  assert.deepEqual(updates[0].$set, { status: 'done', notificationCreated: true, emailAccepted: false });
+});
+
+test('worker does not email a recipient without an account name', async (t) => {
+  t.mock.method(AnnouncementDispatch, 'findById', async () => ({ audience: 'all', title: 'Update', message: 'A service message.' }));
+  let claimed = false;
+  t.mock.method(AnnouncementDelivery, 'findOneAndUpdate', async () => {
+    if (claimed) return null;
+    claimed = true;
+    return { _id: 'delivery', dispatch: 'dispatch', user: firstUser };
+  });
+  t.mock.method(AnnouncementDelivery, 'updateMany', async () => ({ modifiedCount: 0 }));
+  const updates = [];
+  t.mock.method(AnnouncementDelivery, 'updateOne', async (_filter, update) => { updates.push(update); return { modifiedCount: 1 }; });
+  t.mock.method(User, 'findOne', () => ({ select: () => ({ lean: async () => ({ _id: firstUser, name: ' ', email: 'user@example.invalid' }) }) }));
   t.mock.method(Notification, 'create', async (data) => ({ ...data, _id: 'notification' }));
   t.mock.method(PushSubscription, 'find', async () => []);
   await processAnnouncementDispatches();

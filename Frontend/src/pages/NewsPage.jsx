@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import axiosInstance from '../api/axiosInstance';
 import { useAuthStore } from '../store/useAuthStore';
@@ -9,7 +9,19 @@ import MarketOverviewWidget from '../components/dashboard/MarketOverviewWidget';
 
 const NewsPage = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [widgetFailed, setWidgetFailed] = useState(false);
   const logout = useAuthStore((state) => state.logout);
+  useEffect(() => {
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'https://widgets.tradingview-widget.com/w/en/tv-news-feed.js';
+    script.onerror = () => setWidgetFailed(true);
+    document.head.appendChild(script);
+    return () => {
+      script.onerror = null;
+      script.remove();
+    };
+  }, []);
   const news = useQuery({
     queryKey: ['market-news'],
     queryFn: async () => (await axiosInstance.get('/user/market-news')).data.data,
@@ -36,6 +48,22 @@ const NewsPage = () => {
             <p className="mt-1 text-sm text-slate-400">Market headlines, selected prices and exchange status.</p>
           </div>
           <MarketOverviewWidget />
+          <section className="neon-card rounded-2xl p-5">
+            <h2 className="font-bold text-white">TradingView market news</h2>
+            <p className="mt-1 text-xs text-slate-400">Trading news from TradingView. These stories do not generate app notifications.</p>
+            {widgetFailed ? (
+              <p role="alert" className="mt-3 text-sm text-rose-300">TradingView news could not be loaded.</p>
+            ) : (
+              <div className="mt-4 h-[550px] w-full">
+                <tv-news-feed theme="dark" style={{ display: 'block', width: '100%', height: '100%' }}>
+                  <p className="text-sm text-slate-400">Loading TradingView news...</p>
+                </tv-news-feed>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-500">
+              <a className="underline" href="https://www.tradingview.com/news/" target="_blank" rel="noopener noreferrer">Open TradingView news</a> if the widget is unavailable.
+            </p>
+          </section>
           <section className="neon-card rounded-2xl p-5">
             <h2 className="font-bold text-white">Exchange opening and closing times</h2>
             <p className="mt-1 text-xs text-slate-400">Selected venues only; times use your device time zone. Different exchanges and instruments may follow different schedules.</p>
@@ -68,11 +96,12 @@ const NewsPage = () => {
             {status.data && <p className="mt-3 text-xs text-slate-500">Source: Alpha Vantage · Updated {new Date(status.data.updatedAt).toLocaleString()}</p>}
           </section>
           <section className="neon-card rounded-2xl p-5">
-            <h2 className="font-bold text-white">Latest headlines</h2>
-            {news.data?.configured && (!news.data.lastSuccessAt
-              || news.dataUpdatedAt - new Date(news.data.lastSuccessAt).getTime() > 20 * 60 * 1000
-              || (news.data.lastFailureAt && new Date(news.data.lastFailureAt) > new Date(news.data.lastSuccessAt))) && (
-              <p role="status" className="mt-2 text-xs text-amber-300">News updates may be delayed or temporarily unavailable.</p>
+            <h2 className="font-bold text-white">Official market announcements</h2>
+            <p className="mt-1 text-xs text-slate-400">Federal Reserve and SEC announcements; other sources may appear if enabled. This is not a complete market news feed.</p>
+            {news.data?.sources?.some((source) => !source.lastSuccessAt
+              || news.dataUpdatedAt - new Date(source.lastSuccessAt).getTime() > 20 * 60 * 1000
+              || (source.lastFailureAt && new Date(source.lastFailureAt) > new Date(source.lastSuccessAt))) && (
+              <p role="status" className="mt-2 text-xs text-amber-300">One or more official news sources may be delayed or unavailable.</p>
             )}
             {news.isLoading ? <p className="mt-3 text-sm text-slate-400">Loading news...</p>
               : news.isError ? <p role="alert" className="mt-3 text-sm text-rose-300">News is unavailable. <button type="button" className="underline" onClick={() => news.refetch()}>Retry</button></p>
@@ -84,7 +113,7 @@ const NewsPage = () => {
                         <p className="mt-1 text-xs text-slate-400">{article.source} · {new Date(article.publishedAt).toLocaleString()}</p>
                       </li>
                     ))}</ul>}
-            <p className="mt-3 text-xs text-slate-500">Headlines provided by Alpha Vantage and their original publishers. Availability and timing depend on the data provider.</p>
+            <p className="mt-3 text-xs text-slate-500">Notifications are available for new official feed items. Delivery and timing depend on the source and your notification settings.</p>
           </section>
         </main>
       </div>

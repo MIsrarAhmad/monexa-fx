@@ -1,11 +1,74 @@
 import axios from 'axios';
 import mongoose from 'mongoose';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import MarketNews, { MarketNewsFeedState } from '../models/MarketNews.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import { deliverNotificationPush } from './notificationService.js';
 
 const API_URL = 'https://www.alphavantage.co/query';
+export const OFFICIAL_NEWS_FEEDS = [
+  { id: 'rss-fed', source: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml', hostname: 'www.federalreserve.gov' },
+  { id: 'rss-sec', source: 'SEC', url: 'https://www.sec.gov/news/pressreleases.rss', hostname: 'www.sec.gov' },
+];
+const rssParser = new XMLParser({ parseTagValue: false });
+
+export const parseOfficialNews = (xml, feed) => {
+  if (typeof xml !== 'string' || /<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
+    throw new Error('Invalid RSS response.');
+  }
+  const channel = rssParser.parse(xml)?.rss?.channel;
+  if (!channel || typeof channel !== 'object') throw new Error('Invalid RSS channel.');
+  const items = channel.item === undefined ? [] : Array.isArray(channel.item) ? channel.item : [channel.item];
+  const articles = items.map((item) => {
+    if (typeof item?.title !== 'string' || typeof item.link !== 'string' || typeof item.pubDate !== 'string') return null;
+    let url;
+    try {
+      url = new URL(item.link.trim());
+    } catch {
+      return null;
+    }
+    const title = item.title.trim().replace(/\s+/g, ' ');
+    const publishedAt = new Date(item.pubDate);
+    if (url.protocol !== 'https:' || url.hostname !== feed.hostname || url.username || url.password
+      || !title || title.length > 500 || url.href.length > 2048 || !Number.isFinite(publishedAt.getTime())) return null;
+    return { title, url: url.href, publishedAt, source: feed.source };
+  }).filter(Boolean);
+  if (items.length && !articles.length) throw new Error('RSS feed contains no valid items.');
+  if (articles.length < items.length) console.warn(`${feed.source} RSS feed contained ${items.length - articles.length} invalid items.`);
+  return articles;
+};
+
+const fetchOfficialFeed = async (feed) => {
+  try {
+    const [response, state] = await Promise.all([
+      axios.get(feed.url, { timeout: 20000, maxContentLength: 2 * 1024 * 1024, responseType: 'text', maxRedirects: 0 }),
+      MarketNewsFeedState.findById(feed.id).lean(),
+    ]);
+    const articles = parseOfficialNews(response.data, feed);
+    for (const article of articles) {
+      await MarketNews.updateOne(
+        { url: article.url },
+        { $setOnInsert: { ...article, pending: Boolean(state?.lastSuccessAt) } },
+        { upsert: true }
+      );
+    }
+    await MarketNewsFeedState.updateOne({ _id: feed.id }, { $set: { lastSuccessAt: new Date() } }, { upsert: true });
+    return articles.length;
+  } catch (error) {
+    await MarketNewsFeedState.updateOne({ _id: feed.id }, { $set: { lastFailureAt: new Date() } }, { upsert: true });
+    throw error;
+  }
+};
+
+export const fetchOfficialMarketNews = async () => {
+  const results = await Promise.allSettled(OFFICIAL_NEWS_FEEDS.map(fetchOfficialFeed));
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') console.error(`${OFFICIAL_NEWS_FEEDS[index].source} news fetch failed:`, result.reason.message);
+  });
+  if (results.every((result) => result.status === 'rejected')) throw new Error('All official news feeds are unavailable.');
+};
+
 const parseTime = (value) => {
   if (typeof value !== 'string' || !/^\d{8}T\d{6}$/.test(value)) return null;
   const iso = `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T${value.slice(9, 11)}:${value.slice(11, 13)}:${value.slice(13, 15)}Z`;

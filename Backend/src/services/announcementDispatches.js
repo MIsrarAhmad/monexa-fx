@@ -94,7 +94,7 @@ export const processAnnouncementDispatches = async () => {
       const user = await User.findOne({
         _id: delivery.user,
         ...getRecipientFilter(dispatch.audience),
-      }).select('_id email').lean();
+      }).select('_id name email').lean();
       if (!user) {
         await AnnouncementDelivery.updateOne(
           { _id: delivery._id, status: 'processing' },
@@ -112,12 +112,14 @@ export const processAnnouncementDispatches = async () => {
           : dispatch.message,
         url: '/dashboard-home',
       });
-      const emailAccepted = user.email ? await sendEmail({
+      const hasName = typeof user.name === 'string' && user.name.trim().length > 0;
+      const emailAccepted = user.email && hasName ? await sendEmail({
         to: user.email,
         subject: `${dispatch.title} - MonexaFX`,
-        html: announcementEmailTemplate(dispatch.title, dispatch.message),
+        html: announcementEmailTemplate(dispatch.title, dispatch.message, user.name.trim()),
       }) : false;
       if (!user.email) console.error(`Announcement dispatch ${dispatch._id} has a recipient without an email address.`);
+      if (!hasName) console.error(`Announcement dispatch ${dispatch._id} has a recipient without a registered name; email not sent.`);
       const result = await AnnouncementDelivery.updateOne(
         { _id: delivery._id, status: 'processing' },
         { $set: { status: 'done', notificationCreated: Boolean(notification), emailAccepted } }

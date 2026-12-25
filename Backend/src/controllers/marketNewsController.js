@@ -1,5 +1,6 @@
 import axios from 'axios';
 import MarketNews, { MarketNewsFeedState } from '../models/MarketNews.js';
+import { OFFICIAL_NEWS_FEEDS } from '../services/marketNews.js';
 
 let statusCache = null;
 let statusRequest = null;
@@ -10,14 +11,16 @@ export const listMarketNews = async (req, res, next) => {
   try {
     const [articles, feed] = await Promise.all([
       MarketNews.find().sort({ publishedAt: -1 }).limit(100).select('title source url publishedAt createdAt').lean(),
-      MarketNewsFeedState.findById('news').lean(),
+      MarketNewsFeedState.find({ _id: { $in: OFFICIAL_NEWS_FEEDS.map((source) => source.id) } }).lean(),
     ]);
+    const sources = OFFICIAL_NEWS_FEEDS.map((source) => {
+      const state = feed.find((entry) => entry._id === source.id);
+      return { name: source.source, lastSuccessAt: state?.lastSuccessAt || null, lastFailureAt: state?.lastFailureAt || null };
+    });
     return res.json({
       success: true,
       data: {
-        articles, configured: Boolean(process.env.ALPHA_VANTAGE_API_KEY),
-        lastSuccessAt: feed?.lastSuccessAt || null,
-        lastFailureAt: feed?.lastFailureAt || null,
+        articles, configured: true, sources,
       },
     });
   } catch (error) {
