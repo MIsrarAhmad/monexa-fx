@@ -68,6 +68,15 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
     }
 
     const requestedAmount = parseFloat(amount);
+    const minimumWithdrawalAmount = withdrawInfo?.withdrawalRules?.minimumWithdrawalAmount;
+    if (!Number.isFinite(minimumWithdrawalAmount)) {
+      setError('Withdrawal minimum is unavailable. Please refresh and try again.');
+      return;
+    }
+    if (!Number.isFinite(requestedAmount) || requestedAmount < minimumWithdrawalAmount) {
+      setError(`Minimum withdrawal request is $${minimumWithdrawalAmount} USDT before fees.`);
+      return;
+    }
     const totalAvailable =
       (withdrawInfo?.mainBalance || 0) +
       (withdrawInfo?.profitBalance || 0) +
@@ -135,7 +144,7 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
 
         {withdrawInfo && withdrawInfo.minimumInvestment != null && withdrawInfo.mainBalance < withdrawInfo.minimumInvestment && (
           <div role="status" className="mb-4 p-3 bg-amber-950/40 border border-amber-800/60 rounded-xl text-xs text-amber-200">
-            Profit is paused because your principal is below ${withdrawInfo.minimumInvestment}. Add ${(withdrawInfo.minimumInvestment - withdrawInfo.mainBalance).toFixed(2)} USDT to restore the minimum and restart the 24-hour activation, or withdraw your remaining balance when eligible.
+            Profit is paused because your principal is below ${withdrawInfo.minimumInvestment}. Add ${(withdrawInfo.minimumInvestment - withdrawInfo.mainBalance).toFixed(2)} USDT to restore the minimum and restart the 24-hour activation. Withdrawals remain subject to eligibility and the minimum request amount.
           </div>
         )}
         {loadingKyc || (fetchingKyc && (kycError || !kycData?.kycStatus)) ? (
@@ -157,6 +166,10 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
           </div>
         ) : isLoading ? (
           <div className="p-6 text-center text-xs text-slate-400">Loading withdrawal rules...</div>
+        ) : !Number.isFinite(rules?.minimumWithdrawalAmount) ? (
+          <div role="alert" className="p-4 bg-rose-950/40 border border-rose-800/60 rounded-xl text-center text-xs text-slate-300">
+            Withdrawal rules are unavailable. Please close and reopen this form to try again.
+          </div>
         ) : !rules?.canWithdraw ? (
           /* Locked Status View */
           <div className="p-4 bg-amber-950/40 border border-amber-800/60 rounded-xl text-center space-y-3">
@@ -180,13 +193,19 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
               <span className="text-slate-400">Total Available Balance:</span>
               <span className="font-extrabold text-cyan-300 text-sm">${totalAvailable.toFixed(2)} USDT</span>
             </div>
+            {totalAvailable < rules.minimumWithdrawalAmount && (
+              <p role="status" className="text-xs text-amber-300">
+                Your available balance must reach ${rules.minimumWithdrawalAmount} USDT before you can request a withdrawal.
+              </p>
+            )}
 
             <div>
               <label htmlFor="withdraw-amount" className="block text-xs font-medium text-slate-400 mb-1">Withdrawal Amount (USDT)</label>
+              <p className="mb-1 text-xs text-slate-400">Minimum request: ${rules.minimumWithdrawalAmount} USDT before the 20% fee.</p>
               <input
                 id="withdraw-amount"
                 type="number"
-                min="0.01"
+                min={rules.minimumWithdrawalAmount}
                 step="0.01"
                 max={totalAvailable}
                 required
@@ -234,7 +253,7 @@ const WithdrawModal = ({ isOpen, onClose, onShowToast }) => {
 
             <button
               type="submit"
-              disabled={withdrawMutation.isPending}
+              disabled={withdrawMutation.isPending || totalAvailable < rules.minimumWithdrawalAmount}
               className="w-full btn-neon-primary py-3 rounded-xl font-bold text-sm mt-2 flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {withdrawMutation.isPending ? (
