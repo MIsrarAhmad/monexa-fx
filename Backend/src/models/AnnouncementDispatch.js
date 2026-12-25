@@ -5,7 +5,8 @@ const announcementDispatchSchema = new mongoose.Schema({
   admin: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   audience: { type: String, enum: ['all', 'kyc_approved'], required: true },
   title: { type: String, required: true, maxlength: 100 },
-  message: { type: String, required: true, maxlength: 300 },
+  message: { type: String, required: true, maxlength: 131072 },
+  kind: { type: String, enum: ['announcement', 'profit_pause'], default: 'announcement' },
   recipientCount: { type: Number, required: true },
 }, { timestamps: true });
 

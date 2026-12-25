@@ -19,6 +19,7 @@ import {
   BarChart2,
   Wallet,
   Megaphone,
+  Newspaper,
 } from 'lucide-react';
 import axiosInstance from '../../api/axiosInstance';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -313,6 +314,10 @@ const Sidebar = memo(
               <NavLink to="/market" onClick={onCloseSidebar} className={({ isActive }) => `${isActive ? activeClass : inactiveClass} max-md:hidden`}>
                 <BarChart2 className="w-5 h-5 text-cyan-400" />
                 <span>Market</span>
+              </NavLink>
+              <NavLink to="/news" onClick={onCloseSidebar} className={({ isActive }) => (isActive ? activeClass : inactiveClass)}>
+                <Newspaper className="w-5 h-5 text-cyan-400" />
+                <span>Trading News</span>
               </NavLink>
 
               <NavLink to="/dashboard" onClick={onCloseSidebar} className={({ isActive }) => `${isActive ? activeClass : inactiveClass} max-md:hidden`}>

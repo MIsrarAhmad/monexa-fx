@@ -37,6 +37,7 @@ import Sidebar from '../components/layout/Sidebar';
 import StatCard from '../components/common/StatCard';
 import Toast from '../components/common/Toast';
 import UserFinancialReport from '../components/dashboard/UserFinancialReport';
+import { ProfitControlPanel, ProfitUserButton } from '../components/dashboard/ProfitControl';
 import { PASSWORD_MIN_LENGTH, PASSWORD_PATTERN, PASSWORD_REQUIREMENTS } from '../utils/passwordPolicy';
 
 const formatUsdt = (amount) => `$${Number(amount || 0).toFixed(2)} USDT`;
@@ -739,6 +740,7 @@ const AdminDashboard = () => {
           {/* TAB 1: EXECUTIVE OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
+              <ProfitControlPanel />
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard
                   title="Total Registered Users"
@@ -1710,6 +1712,7 @@ const AdminDashboard = () => {
                             )}
                           </td>
                           <td className="py-3 px-3 text-right">
+                            <ProfitUserButton user={u} />
                             <button
                               type="button"
                               onClick={() => { setSelectedLedgerUserId(u.userId); setLedgerPage(1); setLedgerType(''); setClockNow(Date.now()); setActiveTab('ledger'); }}

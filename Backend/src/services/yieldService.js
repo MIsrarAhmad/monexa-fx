@@ -6,20 +6,17 @@ import Transaction from '../models/Transaction.js';
 import Referral from '../models/Referral.js';
 import Notification from '../models/Notification.js';
 import {
-  REFERRAL_DAILY_PASSIVE_USD,
   MINIMUM_INITIAL_DEPOSIT,
   WITHDRAWAL_GRACE_PERIOD_HOURS,
 } from '../config/constants.js';
-import { notifyUser, deliverNotificationPush } from './notificationService.js';
-import { calculateDailyYield } from '../utils/yieldRules.js';
+import { deliverNotificationPush } from './notificationService.js';
 import {
-  addBalancesExactly, getEffectivePlan, getPlanDirectReferralBonus, getPlanMinimumInvestment, planAllowsPassiveReferral,
+  addBalancesExactly, getEffectivePlan, getPlanDirectReferralBonus, planAllowsPassiveReferral,
 } from '../utils/investmentPlanRules.js';
-import { processMicroYield } from './microYield.js';
+import { processInvestmentYield } from './microYield.js';
+import { processPassiveReferral } from './passiveReferral.js';
 
 export { calculateDailyYield } from '../utils/yieldRules.js';
-
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 export const processPendingDirectReferrals = async () => {
   const adminIds = await User.distinct('_id', { role: 'admin' });
@@ -88,99 +85,14 @@ export const processDailyYields = async () => {
   try {
     const allWallets = await Wallet.find().populate('user');
     const now = new Date();
-    const legacyWallets = allWallets.filter((wallet) => (
-      wallet.user
-      && getEffectivePlan(wallet.user) === 'MACRO'
-      && wallet.mainBalance >= getPlanMinimumInvestment(getEffectivePlan(wallet.user))
-      && !wallet.yieldPaused
-      && !wallet.nextYieldAt
-    ));
-    const lastYieldTransactions = legacyWallets.length
-      ? await Transaction.aggregate([
-        {
-          $match: {
-            user: { $in: legacyWallets.map((wallet) => wallet.user._id) },
-            type: 'DAILY_YIELD',
-          },
-        },
-        { $sort: { createdAt: -1 } },
-        { $group: { _id: '$user', createdAt: { $first: '$createdAt' } } },
-      ])
-      : [];
-    const lastYieldByUser = new Map(
-      lastYieldTransactions.map((transaction) => [String(transaction._id), transaction.createdAt])
-    );
-
     let processedCount = 0;
     let totalYieldDistributed = 0;
 
     for (const wallet of allWallets) {
       if (!wallet.user) continue;
 
-      const plan = getEffectivePlan(wallet.user);
-      if (plan === 'PENDING') continue;
-      if (plan === 'MICRO') {
-        const amount = await processMicroYield(wallet.user._id, now);
-        if (amount > 0) {
-          processedCount++;
-          totalYieldDistributed += amount;
-        }
-        continue;
-      }
-      if (wallet.mainBalance < getPlanMinimumInvestment(plan)) {
-        if (!wallet.yieldPaused || wallet.nextYieldAt) {
-          wallet.yieldPaused = true;
-          wallet.nextYieldAt = null;
-          await wallet.save();
-        }
-        continue;
-      }
-
-      if (wallet.yieldPaused) {
-        wallet.yieldPaused = false;
-        wallet.nextYieldAt = new Date(now.getTime() + DAY_IN_MS);
-        await wallet.save();
-        continue;
-      }
-
-      if (!wallet.nextYieldAt) {
-        const lastYieldAt = lastYieldByUser.get(String(wallet.user._id));
-        const baseline = lastYieldAt || wallet.user.firstDepositAt;
-        wallet.nextYieldAt = baseline
-          ? new Date(new Date(baseline).getTime() + DAY_IN_MS)
-          : new Date(now.getTime() + DAY_IN_MS);
-        await wallet.save();
-      }
-
-      if (now < wallet.nextYieldAt) continue;
-
-      const yieldAmount = calculateDailyYield(wallet.mainBalance, wallet.profitBalance, plan);
-
+      const yieldAmount = await processInvestmentYield(wallet.user._id, now);
       if (yieldAmount > 0) {
-        wallet.profitBalance += yieldAmount;
-        wallet.unwithdrawnProfitCounter += yieldAmount;
-        if (plan === 'MICRO') wallet.microInvestmentProfitEarned = (wallet.microInvestmentProfitEarned || 0) + yieldAmount;
-        wallet.nextYieldAt = new Date(now.getTime() + DAY_IN_MS);
-        await wallet.save();
-
-        await Transaction.create({
-          user: wallet.user._id,
-          type: 'DAILY_YIELD',
-          amount: yieldAmount,
-          description: 'Daily stepped yield: $1 per complete $100 of main balance plus retained profit',
-        });
-        await notifyUser({
-          userId: wallet.user._id,
-          type: 'DAILY_YIELD',
-          title: 'Your daily profit has been credited',
-          message: `$${yieldAmount.toFixed(2)} USDT has been added to your profit balance under the $100-step rule.`,
-          url: '/transactions',
-        });
-
-        if (wallet.user.firstDepositAt && !wallet.user.hasUsedGracePeriod) {
-          await User.findByIdAndUpdate(wallet.user._id, { hasUsedGracePeriod: true });
-        }
-
         processedCount++;
         totalYieldDistributed += yieldAmount;
       }
@@ -198,57 +110,7 @@ export const processDailyYields = async () => {
     let referralBonusCount = 0;
 
     for (const ref of activeReferrals) {
-      const referrer = await User.findById(ref.referrer);
-      if (!referrer || getEffectivePlan(referrer) === 'PENDING'
-        || !planAllowsPassiveReferral(getEffectivePlan(referrer))) continue;
-      const downstreamWallet = await Wallet.findOne({ user: ref.referredUser });
-
-      if (downstreamWallet && downstreamWallet.mainBalance >= MINIMUM_INITIAL_DEPOSIT) {
-        if (!ref.isPassiveEligible) {
-          ref.isPassiveEligible = true;
-          ref.lastPassivePayoutAt = new Date();
-          await ref.save();
-          continue;
-        }
-        if (!ref.lastPassivePayoutAt) {
-          ref.lastPassivePayoutAt = new Date();
-          await ref.save();
-          continue;
-        }
-        if (now.getTime() - new Date(ref.lastPassivePayoutAt).getTime() < DAY_IN_MS) continue;
-
-        const referrerWallet = await Wallet.findOne({ user: ref.referrer });
-        if (referrerWallet) {
-          referrerWallet.referralBalance += REFERRAL_DAILY_PASSIVE_USD;
-          referrerWallet.unwithdrawnProfitCounter += REFERRAL_DAILY_PASSIVE_USD;
-          await referrerWallet.save();
-
-          await Transaction.create({
-            user: ref.referrer,
-            type: 'REFERRAL_DAILY_PASSIVE',
-            amount: REFERRAL_DAILY_PASSIVE_USD,
-            description: `Daily passive referral bonus from active user node`,
-          });
-          await notifyUser({
-            userId: ref.referrer,
-            type: 'REFERRAL_REWARD',
-            title: 'Referral income credited',
-            message: `$${REFERRAL_DAILY_PASSIVE_USD.toFixed(2)} USDT has been added to your referral balance.`,
-            url: '/referrals',
-          });
-
-          ref.totalEarnedFromUser += REFERRAL_DAILY_PASSIVE_USD;
-          ref.lastPassivePayoutAt = now;
-          await ref.save();
-          referralBonusCount++;
-        }
-      } else {
-        if (ref.isPassiveEligible || ref.lastPassivePayoutAt) {
-          ref.isPassiveEligible = false;
-          ref.lastPassivePayoutAt = null;
-          await ref.save();
-        }
-      }
+      if (await processPassiveReferral(ref._id, now)) referralBonusCount++;
     }
 
     if (processedCount || referralBonusCount) {

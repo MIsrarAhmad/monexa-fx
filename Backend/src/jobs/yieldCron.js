@@ -4,8 +4,26 @@ import { processDailyYields } from '../services/yieldService.js';
 import { processAccountReminders } from '../services/accountReminders.js';
 import { processWithdrawalIssueNotices } from '../services/withdrawalIssueNotices.js';
 import { processAnnouncementDispatches } from '../services/announcementDispatches.js';
+import { fetchMarketNews, processMarketNewsNotifications } from '../services/marketNews.js';
 
 export const initYieldCron = () => {
+  cron.schedule('*/5 * * * *', async () => {
+    if (!process.env.ALPHA_VANTAGE_API_KEY) return;
+    try {
+      await fetchMarketNews();
+    } catch (error) {
+      console.error('Market news fetch failed:', error.message);
+    }
+  }, { timezone: 'UTC', noOverlap: true });
+
+  cron.schedule('* * * * *', async () => {
+    try {
+      for (let index = 0; index < 5; index += 1) await processMarketNewsNotifications();
+    } catch (error) {
+      console.error('Market news delivery failed:', error.message);
+    }
+  }, { timezone: 'UTC', noOverlap: true });
+
   cron.schedule('* * * * *', async () => {
     try {
       await processDailyYields();

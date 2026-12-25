@@ -107,7 +107,9 @@ export const processAnnouncementDispatches = async () => {
         userId: user._id,
         type: 'ANNOUNCEMENT',
         title: dispatch.title,
-        message: dispatch.message,
+        message: dispatch.kind === 'profit_pause'
+          ? 'Daily investment profit and passive referral income are temporarily paused. Please check your email for details.'
+          : dispatch.message,
         url: '/dashboard-home',
       });
       const emailAccepted = user.email ? await sendEmail({

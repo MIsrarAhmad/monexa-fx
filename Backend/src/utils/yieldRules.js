@@ -3,6 +3,13 @@ import { decimalParts, getPlanMinimumInvestment } from './investmentPlanRules.js
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
+export const getEffectiveNextYieldAt = (nextYieldAt, resumedAt) => {
+  if (!nextYieldAt) return null;
+  const next = new Date(nextYieldAt).getTime();
+  if (!Number.isFinite(next)) return nextYieldAt;
+  return new Date(Math.max(next, resumedAt ? resumedAt + DAY_IN_MS : 0));
+};
+
 export const calculateDailyYield = (mainBalance, profitBalance, plan = 'MACRO') => {
   if (!Number.isFinite(mainBalance) || mainBalance < 0
     || !Number.isFinite(profitBalance) || profitBalance < 0) {
@@ -71,15 +78,15 @@ export const getMonthlyProfitForecast = ({ mainBalance, profitBalance, hasWallet
   };
 };
 
-export const getMonthlyPassiveReferralForecast = ({ referrals, credited, now, plan = 'MACRO' }) => {
+export const getMonthlyPassiveReferralForecast = ({ referrals, credited, now, plan = 'MACRO', paused = false, resumedAt = 0 }) => {
   const date = new Date(now);
   const starts = Array.from({ length: 5 }, (_, index) => (
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + index, 1)
   ));
   const counts = [0, 0, 0, 0];
-  let status = 'AVAILABLE';
+  let status = paused ? 'SCHEDULE_UNAVAILABLE' : 'AVAILABLE';
   let eligibleCount = 0;
-  for (const referral of plan === 'MACRO' ? referrals : []) {
+  for (const referral of !paused && plan === 'MACRO' ? referrals : []) {
     if (!referral.hasTriggeredInitialBonus) continue;
     if (!Number.isFinite(referral.mainBalance) || referral.mainBalance < 0) {
       status = 'BALANCE_UNAVAILABLE';
@@ -94,7 +101,7 @@ export const getMonthlyPassiveReferralForecast = ({ referrals, credited, now, pl
         status = 'SCHEDULE_UNAVAILABLE';
         break;
       }
-      next = Math.max(now, last + DAY_IN_MS);
+      next = Math.max(now, last + DAY_IN_MS, resumedAt ? resumedAt + DAY_IN_MS : 0);
     }
     for (let due = next; due < starts[4]; due += DAY_IN_MS) {
       const index = starts.findIndex((start, position) => position < 4 && due >= start && due < starts[position + 1]);

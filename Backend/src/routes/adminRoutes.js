@@ -4,6 +4,7 @@ import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { createWithdrawalIssueNotice, getWithdrawalIssueNotice, listWithdrawalIssueNotices } from '../controllers/withdrawalIssueController.js';
 import { createAnnouncement, getAnnouncementDispatch, listAnnouncementDispatches } from '../controllers/announcementController.js';
 import { getPlanReport } from '../controllers/planReportController.js';
+import { getProfitControl, updateProfitControl } from '../controllers/profitControlController.js';
 import {
   getAdminStats,
   getAdminUserOverview,
@@ -35,6 +36,9 @@ router.get('/plan-report', getPlanReport);
 router.get('/user-overview', getAdminUserOverview);
 router.get('/country-counts', getAdminCountryCounts);
 router.get('/referral-code', getAdminReferralCode);
+router.get('/profit-control', getProfitControl);
+router.put('/profit-control', updateProfitControl);
+router.put('/profit-control/users/:userId', updateProfitControl);
 router.get('/financial-ledger/users', getAdminFinancialLedgerUsers);
 router.get('/financial-ledger/users/:userId', getAdminUserFinancialLedger);
 router.get('/referral-rankings', getAdminReferralRankings);

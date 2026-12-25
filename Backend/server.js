@@ -44,6 +44,7 @@ app.use((req, res, next) => {
 });
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
+app.use('/api/admin/profit-control', express.json({ limit: '256kb' }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use((req, res, next) => {

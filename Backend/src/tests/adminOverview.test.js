@@ -11,6 +11,7 @@ import Referral from '../models/Referral.js';
 import { getAdminCountryCounts, getAdminStats, getAdminUserFinancialLedger, getAdminUserOverview } from '../controllers/adminController.js';
 import adminRoutes from '../routes/adminRoutes.js';
 import { getMonthlyPassiveReferralForecast, getMonthlyProfitForecast } from '../utils/yieldRules.js';
+import { ProfitControl } from '../models/ProfitControl.js';
 
 const response = () => ({
   statusCode: 200,
@@ -44,7 +45,7 @@ test('overview returns page-scoped financial totals and no sensitive user or wal
 
   const data = await invoke(getAdminUserOverview, { page: '2', search: 'Jane.*', status: 'BELOW_THRESHOLD' });
   assert.deepEqual(data.users, [{
-    userId: id, name: 'Jane', email: 'jane@example.com', investmentPlan: 'MACRO', minimumInvestment: 300, emailVerified: true, isKycVerified: true, hasCompletedDeposit: true, country: 'GB',
+    userId: id, name: 'Jane', email: 'jane@example.com', investmentPlan: 'MACRO', adminProfitPaused: false, minimumInvestment: 300, emailVerified: true, isKycVerified: true, hasCompletedDeposit: true, country: 'GB',
     joinedAt: new Date('2024-01-01'), totalDeposited: 500, totalWithdrawn: 120,
     depositCounts: { pending: 1, approved: 0, completed: 2, rejected: 0 },
     withdrawalCounts: { pending: 0, approved: 0, completed: 1, rejected: 2 },
@@ -157,6 +158,22 @@ test('overview reports recorded profit separately from future estimates for each
   });
 });
 
+test('overview does not project earnings while profit is paused', async (t) => {
+  const id = new mongoose.Types.ObjectId();
+  t.mock.method(User, 'aggregate', async () => [{
+    count: [{ total: 1 }],
+    users: [{
+      _id: id, mainBalance: 300, profitBalance: 0, referralBalance: 0, hasWallet: true,
+      nextYieldAt: new Date(), profitControl: { paused: true },
+    }],
+  }]);
+  t.mock.method(Transaction, 'aggregate', async () => [{ _id: id, currentMonthProfit: 10 }]);
+  const data = await invoke(getAdminUserOverview);
+  assert.equal(data.users[0].monthlyProfit.status, 'SCHEDULE_UNAVAILABLE');
+  assert.equal(data.users[0].monthlyProfit.current.credited, 10);
+  assert.equal(data.users[0].monthlyProfit.current.estimatedTotal, null);
+});
+
 test('passive referral forecast uses each eligible schedule and excludes unqualified referrals', () => {
   const now = Date.parse('2026-01-30T12:00:00Z');
   const referrals = [
@@ -198,6 +215,8 @@ test('selected user report separates referral earnings, forecasts and withdrawal
   const id = new mongoose.Types.ObjectId();
   const referredId = new mongoose.Types.ObjectId();
   const user = { _id: id, name: 'User', email: 'user@example.com', referralCode: 'CODE', kycStatus: 'APPROVED' };
+  let control = null;
+  t.mock.method(ProfitControl, 'findById', () => ({ lean: async () => control }));
   let wallet = { mainBalance: 300, profitBalance: 50, referralBalance: 10, unwithdrawnProfitCounter: 50, nextYieldAt: new Date('2026-01-31T12:00:00Z') };
   t.mock.method(User, 'findOne', () => ({ select: () => ({ lean: async () => user }) }));
   t.mock.method(Wallet, 'findOne', () => ({ select: () => ({ lean: async () => wallet }) }));
@@ -236,6 +255,21 @@ test('selected user report separates referral earnings, forecasts and withdrawal
   assert.equal(report.referrals.forecast.current.estimatedTotal, 1.6);
   assert.equal(report.investmentForecast.nextThreeTotal, 427);
   assert.equal(report.user.kycStatus, undefined);
+  control = { paused: true };
+  let pausedReport = await run();
+  assert.equal(pausedReport.summary.profitTimer.isPaused, true);
+  assert.equal(pausedReport.summary.profitTimer.nextProfitAt, null);
+  assert.equal(pausedReport.investmentForecast.status, 'SCHEDULE_UNAVAILABLE');
+  assert.equal(pausedReport.referrals.forecast.status, 'SCHEDULE_UNAVAILABLE');
+  control = { paused: false, resumedAt: new Date('2026-01-30T18:00:00Z') };
+  pausedReport = await run();
+  assert.equal(pausedReport.summary.profitTimer.nextProfitAt.toISOString(), '2026-01-31T18:00:00.000Z');
+  user.adminProfitPaused = true;
+  pausedReport = await run();
+  assert.equal(pausedReport.summary.profitTimer.isPaused, true);
+  assert.equal(pausedReport.referrals.forecast.status, 'SCHEDULE_UNAVAILABLE');
+  user.adminProfitPaused = false;
+  control = null;
   wallet.mainBalance = 0;
   wallet.profitBalance = 9.99;
   wallet.referralBalance = 0;

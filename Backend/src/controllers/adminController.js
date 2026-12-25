@@ -6,6 +6,8 @@ import Wallet from '../models/Wallet.js';
 import Referral from '../models/Referral.js';
 import User from '../models/User.js';
 import SystemSettings from '../models/SystemSettings.js';
+import { ProfitControl } from '../models/ProfitControl.js';
+import { getProfitResumeTime } from '../services/profitControl.js';
 import { MINIMUM_INITIAL_DEPOSIT, MINIMUM_WITHDRAWAL_AMOUNT, WITHDRAWAL_FEE_PERCENTAGE, WITHDRAWAL_LOCK_PROFIT_TARGET } from '../config/constants.js';
 import { generateRefCode } from '../utils/generateRefCode.js';
 import { COUNTRY_CODES, isValidCountryCode } from '../utils/countries.js';
@@ -13,7 +15,7 @@ import { notifyUser } from '../services/notificationService.js';
 import { sendResolutionTransactionEmail } from '../utils/transactionEmail.js';
 import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { DepositResolutionError, resolveDeposit } from '../services/depositResolution.js';
-import { getMonthlyProfitForecast, getMonthlyPassiveReferralForecast } from '../utils/yieldRules.js';
+import { getEffectiveNextYieldAt, getMonthlyProfitForecast, getMonthlyPassiveReferralForecast } from '../utils/yieldRules.js';
 import { deductInvestment, InvestmentDeductionError } from '../services/investmentDeduction.js';
 import { resolveMicroWithdrawal } from '../services/microWithdrawalResolution.js';
 import { MicroWithdrawalError } from '../services/microWithdrawal.js';
@@ -509,7 +511,9 @@ export const getAdminUserOverview = async (req, res, next) => {
         users: [
           { $skip: (page - 1) * pageSize },
           { $limit: pageSize },
-          { $project: { _id: 1, name: 1, email: 1, country: 1, createdAt: 1, emailVerified: 1, investmentPlan: 1, minimumInvestment: 1, microInvestmentProfitEarned: 1, mainBalance: 1, profitBalance: 1, referralBalance: 1, nextYieldAt: 1, yieldPaused: 1, status: 1, kycStatus: 1, firstDepositAt: 1, hasUsedGracePeriod: 1, unwithdrawnProfitCounter: 1, hasWallet: 1 } },
+          { $lookup: { from: ProfitControl.collection.name, pipeline: [{ $match: { _id: 'global' } }], as: 'profitControl' } },
+          { $set: { profitControl: { $arrayElemAt: ['$profitControl', 0] } } },
+          { $project: { _id: 1, name: 1, email: 1, country: 1, createdAt: 1, emailVerified: 1, investmentPlan: 1, adminProfitPaused: 1, adminProfitResumedAt: 1, profitControl: 1, minimumInvestment: 1, microInvestmentProfitEarned: 1, mainBalance: 1, profitBalance: 1, referralBalance: 1, nextYieldAt: 1, yieldPaused: 1, status: 1, kycStatus: 1, firstDepositAt: 1, hasUsedGracePeriod: 1, unwithdrawnProfitCounter: 1, hasWallet: 1 } },
         ],
       } },
     ];
@@ -539,6 +543,7 @@ export const getAdminUserOverview = async (req, res, next) => {
             name: user.name,
             email: user.email,
             investmentPlan: plan,
+            adminProfitPaused: user.adminProfitPaused === true,
             minimumInvestment: minimum,
             emailVerified: user.emailVerified !== false,
             isKycVerified: user.kycStatus === 'APPROVED',
@@ -556,7 +561,8 @@ export const getAdminUserOverview = async (req, res, next) => {
               ? user.profitBalance + user.referralBalance : 0,
             monthlyProfit: getMonthlyProfitForecast({
               mainBalance: user.mainBalance, profitBalance: user.profitBalance, hasWallet: user.hasWallet,
-              yieldPaused: user.yieldPaused, nextYieldAt: user.nextYieldAt,
+              yieldPaused: user.yieldPaused || user.adminProfitPaused || user.profitControl?.paused,
+              nextYieldAt: getEffectiveNextYieldAt(user.nextYieldAt, getProfitResumeTime(user.profitControl || {}, user)),
               credited: totals.currentMonthProfit || 0, now, plan,
             }),
             mainBalance: user.mainBalance,
@@ -649,7 +655,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     }
 
     const user = await User.findOne({ _id: userId, role: 'user' })
-      .select('_id name email createdAt referralCode emailVerified kycStatus firstDepositAt hasUsedGracePeriod investmentPlan')
+      .select('_id name email createdAt referralCode emailVerified kycStatus firstDepositAt hasUsedGracePeriod investmentPlan adminProfitPaused adminProfitResumedAt')
       .lean();
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found.' });
@@ -665,7 +671,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     const now = Date.now();
     const today = new Date(now);
     const currentMonthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
-    const [wallet, totalsByUser, transactionCount, transactions, referrals] = await Promise.all([
+    const [wallet, totalsByUser, transactionCount, transactions, referrals, control] = await Promise.all([
       Wallet.findOne({ user: user._id })
         .select('mainBalance profitBalance referralBalance unwithdrawnProfitCounter microInvestmentProfitEarned nextYieldAt yieldPaused')
         .lean(),
@@ -680,6 +686,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
         .lean(),
       Referral.find({ referrer: user._id }).select('referredUser hasTriggeredInitialBonus isPassiveEligible lastPassivePayoutAt totalEarnedFromUser')
         .populate('referredUser', 'name email').lean(),
+      ProfitControl.findById('global').lean(),
     ]);
     const totals = totalsByUser.get(user._id.toString()) || {};
     const plan = getEffectivePlan(user);
@@ -717,13 +724,16 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     const walletTotal = balancesValid ? wallet.mainBalance + wallet.profitBalance + wallet.referralBalance : null;
     const requestableGross = balancesValid ? (withdrawalEligibility === 'ELIGIBLE' && walletTotal >= MINIMUM_WITHDRAWAL_AMOUNT ? walletTotal : 0) : null;
     const estimatedFee = requestableGross === null ? null : Number((requestableGross * WITHDRAWAL_FEE_PERCENTAGE).toFixed(2));
+    const adminPaused = Boolean(control?.paused || user.adminProfitPaused);
+    const resumedAt = getProfitResumeTime(control || {}, user);
+    const effectiveNextYieldAt = getEffectiveNextYieldAt(wallet?.nextYieldAt, resumedAt);
     const investmentForecast = getMonthlyProfitForecast({
       mainBalance: wallet?.mainBalance, profitBalance: wallet?.profitBalance, hasWallet: Boolean(wallet),
-      yieldPaused: wallet?.yieldPaused, nextYieldAt: wallet?.nextYieldAt,
+      yieldPaused: wallet?.yieldPaused || adminPaused, nextYieldAt: effectiveNextYieldAt,
       credited: totals.currentMonthProfit || 0, now, plan,
     });
     const referralForecast = getMonthlyPassiveReferralForecast({
-      referrals: members, credited: totals.currentMonthPassiveReferral || 0, now, plan,
+      referrals: members, credited: totals.currentMonthPassiveReferral || 0, now, plan, paused: adminPaused, resumedAt,
     });
 
     res.status(200).json({
@@ -766,8 +776,8 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
               0,
               Number((minimum - (wallet?.mainBalance || 0)).toFixed(2))
             ),
-            isPaused: !wallet || wallet.mainBalance < minimum || wallet.yieldPaused,
-            nextProfitAt: wallet?.nextYieldAt || null,
+            isPaused: !wallet || wallet.mainBalance < minimum || wallet.yieldPaused || adminPaused,
+            nextProfitAt: adminPaused ? null : effectiveNextYieldAt,
           },
         },
         referrals: { members, forecast: referralForecast },

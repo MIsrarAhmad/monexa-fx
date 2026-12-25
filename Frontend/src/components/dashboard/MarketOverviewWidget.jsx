@@ -1,5 +1,5 @@
 // src/components/dashboard/MarketOverviewWidget.jsx
-import React, { useEffect, useRef, memo } from 'react';
+import { useEffect, useRef, memo } from 'react';
 
 const MarketOverviewWidget = memo(() => {
   const containerRef = useRef(null);
@@ -35,6 +35,14 @@ const MarketOverviewWidget = memo(() => {
       belowLineFillColorFallingBottom: 'rgba(244, 63, 94, 0)',
       symbolActiveColor: 'rgba(14, 165, 233, 0.25)',
       tabs: [
+        {
+          title: 'Stock Indices',
+          symbols: [
+            { s: 'FOREXCOM:SPXUSD', d: 'S&P 500' },
+            { s: 'FOREXCOM:NSXUSD', d: 'Nasdaq 100' },
+            { s: 'FOREXCOM:DJI', d: 'Dow Jones' },
+          ],
+        },
         {
           title: 'Crypto Assets',
           symbols: [
@@ -76,10 +84,10 @@ const MarketOverviewWidget = memo(() => {
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" /> Live Market Ticker
           </h3>
-          <p className="text-xs text-slate-400">Real-time quotes for Crypto, Gold, and Forex currency pairs.</p>
+          <p className="text-xs text-slate-400">Stock indices, crypto, gold and forex. Quotes may be delayed by the data provider.</p>
         </div>
         <span className="text-[10px] uppercase font-mono tracking-wider text-cyan-400 bg-cyan-950/80 px-2.5 py-1 rounded-full border border-cyan-800/50">
-          Live Data
+          Market Data
         </span>
       </div>
 

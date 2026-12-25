@@ -77,6 +77,31 @@ New registrations create in-app notifications for administrator accounts;
 push delivery is best-effort and requires an enabled subscription. Approved
 KYC records are available to administrators under the Verified KYC section.
 
+Admins can pause investment profit and passive referral income globally or
+for an individual user. Global pause overrides individual settings. On resume,
+the next credit is no earlier than 24 hours after the latest applicable resume;
+paused time is not paid retroactively. Direct referral bonuses remain subject
+to the existing eligibility rules and are not paused. Global pauses queue an
+email and inbox notice for users registered when the pause is created. The
+message accepts up to 131,072 characters and the request body up to 256 KB;
+it is not unlimited. SMTP acceptance does not guarantee delivery, and the
+announcement worker processes a limited number per minute. MongoDB must be a
+replica set or sharded cluster: both Micro and Macro payouts and the controls
+now require transactions. Do not deploy without verifying transaction support.
+
+Trading news requires `ALPHA_VANTAGE_API_KEY` and access to the provider's
+NEWS_SENTIMENT endpoint. The running backend polls every five minutes and
+queues notifications for users registered at ingestion time, including on
+the initial backfill. Provider limits, outages and queue backlog can delay or
+omit articles; push delivery is best-effort and requires existing VAPID
+configuration and user subscriptions. Market status uses Alpha Vantage.
+Exchange next-bell information requires `TRADING_HOURS_API_TOKEN` and a
+TradingHours plan covering the configured markets. `TRADING_HOURS_MARKETS`
+is a comma-separated list of up to 50 provider market IDs; the default is
+`us.nyse,jp.jpx`, not every exchange or forex/crypto venue. Confirm venue IDs,
+coverage, licensing and API access with the provider before relying on times.
+Set credentials in the deployment environment, not in source control.
+
 Admins can preview and confirm withdrawal-issue notices only when there is an
 actual issue. The announcement option queues users whose role is `user` and
 whose KYC status is `APPROVED`; eligibility is checked again before sending.

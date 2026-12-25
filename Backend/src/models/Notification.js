@@ -27,6 +27,7 @@ const notificationSchema = new mongoose.Schema(
         'EMAIL_VERIFIED',
         'KYC_VERIFIED',
         'PLAN_CONVERSION',
+        'MARKET_NEWS',
       ],
       required: true,
     },

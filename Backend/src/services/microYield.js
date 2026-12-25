@@ -1,15 +1,16 @@
 import mongoose from 'mongoose';
-import User from '../models/User.js';
 import Wallet from '../models/Wallet.js';
 import Transaction from '../models/Transaction.js';
 import Notification from '../models/Notification.js';
 import { calculateDailyYield } from '../utils/yieldRules.js';
-import { addBalancesExactly, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
+import { addBalancesExactly, getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
 import { deliverNotificationPush } from './notificationService.js';
+import { ensureProfitControl, getProfitResumeTime, lockProfitControl, lockProfitUser } from './profitControl.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
-export const processMicroYield = async (userId, now = new Date()) => {
+export const processInvestmentYield = async (userId, now = new Date(), expectedPlan = null) => {
+  await ensureProfitControl();
   const session = await mongoose.startSession();
   let amount = 0;
   let notification;
@@ -17,11 +18,16 @@ export const processMicroYield = async (userId, now = new Date()) => {
     await session.withTransaction(async () => {
       amount = 0;
       notification = null;
-      const user = await User.findById(userId).session(session);
-      if (!user || user.investmentPlan !== 'MICRO') return;
+      const control = await lockProfitControl(session);
+      if (!control) throw new Error('Profit control is unavailable.');
+      const user = await lockProfitUser(userId, session);
+      if (!user) return;
+      const plan = getEffectivePlan(user);
+      if (plan === 'PENDING' || (expectedPlan && plan !== expectedPlan)) return;
+      if (control.paused || user.adminProfitPaused) return;
       const wallet = await Wallet.findOne({ user: userId }).session(session);
       if (!wallet) return;
-      if (wallet.mainBalance < getPlanMinimumInvestment('MICRO')) {
+      if (wallet.mainBalance < getPlanMinimumInvestment(plan)) {
         if (!wallet.yieldPaused || wallet.nextYieldAt) {
           wallet.yieldPaused = true;
           wallet.nextYieldAt = null;
@@ -42,14 +48,21 @@ export const processMicroYield = async (userId, now = new Date()) => {
           ? new Date(new Date(baseline).getTime() + DAY_IN_MS)
           : new Date(now.getTime() + DAY_IN_MS);
       }
+      const resumedAt = getProfitResumeTime(control, user);
+      if (resumedAt && wallet.nextYieldAt.getTime() < resumedAt + DAY_IN_MS) {
+        wallet.nextYieldAt = new Date(resumedAt + DAY_IN_MS);
+      }
       if (now < wallet.nextYieldAt) {
         if (wallet.isModified('nextYieldAt')) await wallet.save({ session });
         return;
       }
-      amount = calculateDailyYield(wallet.mainBalance, wallet.profitBalance, 'MICRO');
+      amount = calculateDailyYield(wallet.mainBalance, wallet.profitBalance, plan);
+      if (amount <= 0) return;
       wallet.profitBalance = addBalancesExactly(wallet.profitBalance, amount);
       wallet.unwithdrawnProfitCounter = addBalancesExactly(wallet.unwithdrawnProfitCounter, amount);
-      wallet.microInvestmentProfitEarned = addBalancesExactly(wallet.microInvestmentProfitEarned, amount);
+      if (plan === 'MICRO') {
+        wallet.microInvestmentProfitEarned = addBalancesExactly(wallet.microInvestmentProfitEarned, amount);
+      }
       wallet.nextYieldAt = new Date(now.getTime() + DAY_IN_MS);
       await wallet.save({ session });
       if (user.firstDepositAt && !user.hasUsedGracePeriod) {
@@ -57,7 +70,7 @@ export const processMicroYield = async (userId, now = new Date()) => {
         await user.save({ session });
       }
       await new Transaction({
-        user: userId, type: 'DAILY_YIELD', amount, status: 'COMPLETED',
+        user: userId, type: 'DAILY_YIELD', amount, ...(plan === 'MICRO' ? { status: 'COMPLETED' } : {}),
         description: 'Daily stepped yield: $1 per complete $100 of main balance plus retained profit',
       }).save({ session });
       notification = new Notification({
@@ -73,3 +86,5 @@ export const processMicroYield = async (userId, now = new Date()) => {
   if (notification) deliverNotificationPush(userId, notification);
   return amount;
 };
+
+export const processMicroYield = (userId, now = new Date()) => processInvestmentYield(userId, now, 'MICRO');

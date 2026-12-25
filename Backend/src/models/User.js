@@ -115,6 +115,9 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    adminProfitPaused: { type: Boolean, default: false },
+    adminProfitResumedAt: { type: Date, default: null },
+    profitControlRevision: { type: Number, default: 0 },
     lastKycReminderAt: Date,
     lastDepositReminderAt: Date,
 
