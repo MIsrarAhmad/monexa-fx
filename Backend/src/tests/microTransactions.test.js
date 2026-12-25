@@ -117,6 +117,11 @@ test('Micro conversions and concurrent withdrawals are atomic and idempotent', {
   assert.equal(await Transaction.countDocuments({ user: depositor, type: 'DEPOSIT', status: 'PENDING' }), 1);
   await assert.rejects(convertMicroToMacro(depositor), /pending deposits/);
 
+  const minimumUser = await createAccount({ mainBalance: 100, profitBalance: 30, microInvestmentProfitEarned: 30 });
+  const minimumRequest = await requestMicroWithdrawal({ userId: minimumUser, amount: 10, receiverAddress: address });
+  assert.equal(minimumRequest.transaction.amount, 10);
+  assert.equal(minimumRequest.netAmount, 8);
+
   const withdrawalUser = await createAccount({ mainBalance: 100, profitBalance: 30, microInvestmentProfitEarned: 30 });
   const attempts = await Promise.allSettled([
     requestMicroWithdrawal({ userId: withdrawalUser, amount: 100, receiverAddress: address }),

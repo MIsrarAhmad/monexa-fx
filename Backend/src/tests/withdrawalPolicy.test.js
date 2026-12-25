@@ -9,6 +9,7 @@ import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { requestWithdrawal } from '../controllers/withdrawalController.js';
 import { getWithdrawalInfo } from '../controllers/walletController.js';
 import { processWithdrawalAction } from '../controllers/adminController.js';
+import { requestMicroWithdrawal } from '../services/microWithdrawal.js';
 
 const address = 'TQfojQp5kTeUm6dKWtn12SF2ZzToauLSX4';
 const response = () => ({
@@ -48,6 +49,20 @@ test('Micro unlock is based on $30 earned investment profit, not referral credit
   assert.equal(get(30, 0).permanentlyUnlocked, true);
 });
 
+test('both plans reject withdrawal amounts below $10 before touching balances', async (t) => {
+  const user = { _id: 'user-id', kycStatus: 'APPROVED' };
+  t.mock.method(User, 'findById', async () => user);
+  const findWallet = t.mock.method(Wallet, 'findOne', async () => { throw new Error('Wallet must not be accessed'); });
+  for (const plan of ['MICRO', 'MACRO']) {
+    user.investmentPlan = plan;
+    const res = await invoke(requestWithdrawal, { amount: 9.99, payoutMethod: 'TRC20', receiverAccount: address });
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error, /minimum withdrawal request is \$10/i);
+  }
+  assert.equal(findWallet.mock.calls.length, 0);
+  await assert.rejects(requestMicroWithdrawal({ userId: 'user-id', amount: 9.99, receiverAddress: address }), /minimum withdrawal request is \$10/i);
+});
+
 test('qualifying request unlocks only after approval; rejected and grace-only requests do not', async (t) => {
   const user = { _id: 'user-id', kycStatus: 'APPROVED', hasUsedGracePeriod: true, save: async () => {} };
   const wallet = { mainBalance: 300, profitBalance: 60, referralBalance: 0, unwithdrawnProfitCounter: 60, save: async () => {} };
@@ -77,10 +92,11 @@ test('qualifying request unlocks only after approval; rejected and grace-only re
   await invoke(requestWithdrawal, payload);
   await invoke(processWithdrawalAction, { action: 'APPROVE' });
   const rules = (await invoke(getWithdrawalInfo)).body.data.withdrawalRules;
+  assert.equal(rules.minimumWithdrawalAmount, 10);
   assert.equal(wallet.unwithdrawnProfitCounter, 0);
   assert.equal(rules.permanentlyUnlocked, true);
   assert.equal(rules.canWithdraw, true);
-  assert.equal((await invoke(requestWithdrawal, { ...payload, amount: 5 })).statusCode, 200);
+  assert.equal((await invoke(requestWithdrawal, { ...payload, amount: 10 })).statusCode, 200);
   assert.equal(tx.profitUnlockQualified, false);
 });
 

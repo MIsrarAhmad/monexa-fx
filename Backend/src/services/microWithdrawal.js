@@ -3,7 +3,7 @@ import User from '../models/User.js';
 import Wallet from '../models/Wallet.js';
 import Transaction from '../models/Transaction.js';
 import Notification from '../models/Notification.js';
-import { MINIMUM_INITIAL_DEPOSIT, WITHDRAWAL_FEE_PERCENTAGE } from '../config/constants.js';
+import { MINIMUM_INITIAL_DEPOSIT, MINIMUM_WITHDRAWAL_AMOUNT, WITHDRAWAL_FEE_PERCENTAGE } from '../config/constants.js';
 import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { getPlanMinimumInvestment, reserveWithdrawalBalances } from '../utils/investmentPlanRules.js';
 import { getMinimumDepositForBalance } from '../utils/depositRules.js';
@@ -20,6 +20,9 @@ export const requestMicroWithdrawal = async ({ userId, amount, receiverAddress }
   if (!Number.isFinite(amount) || amount <= 0
     || typeof receiverAddress !== 'string' || !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(receiverAddress)) {
     throw new MicroWithdrawalError(400, 'Provide a valid amount and USDT TRC20 receiving address.');
+  }
+  if (amount < MINIMUM_WITHDRAWAL_AMOUNT) {
+    throw new MicroWithdrawalError(400, `Minimum withdrawal request is $${MINIMUM_WITHDRAWAL_AMOUNT} USDT before fees.`);
   }
   const session = await mongoose.startSession();
   let result;

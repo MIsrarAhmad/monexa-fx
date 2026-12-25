@@ -236,6 +236,14 @@ test('selected user report separates referral earnings, forecasts and withdrawal
   assert.equal(report.referrals.forecast.current.estimatedTotal, 1.6);
   assert.equal(report.investmentForecast.nextThreeTotal, 427);
   assert.equal(report.user.kycStatus, undefined);
+  wallet.mainBalance = 0;
+  wallet.profitBalance = 9.99;
+  wallet.referralBalance = 0;
+  assert.equal((await run()).summary.withdrawal.requestableGross, 0);
+  assert.equal((await run()).summary.withdrawal.withdrawableEarningsGross, 0);
+  wallet.mainBalance = 300;
+  wallet.profitBalance = 50;
+  wallet.referralBalance = 10;
   wallet.unwithdrawnProfitCounter = 0;
   assert.equal((await run()).summary.withdrawal.eligibility, 'PROFIT_LOCKED');
   user.kycStatus = 'PENDING';

@@ -6,7 +6,7 @@ import Wallet from '../models/Wallet.js';
 import Referral from '../models/Referral.js';
 import User from '../models/User.js';
 import SystemSettings from '../models/SystemSettings.js';
-import { MINIMUM_INITIAL_DEPOSIT, WITHDRAWAL_FEE_PERCENTAGE, WITHDRAWAL_LOCK_PROFIT_TARGET } from '../config/constants.js';
+import { MINIMUM_INITIAL_DEPOSIT, MINIMUM_WITHDRAWAL_AMOUNT, WITHDRAWAL_FEE_PERCENTAGE, WITHDRAWAL_LOCK_PROFIT_TARGET } from '../config/constants.js';
 import { generateRefCode } from '../utils/generateRefCode.js';
 import { COUNTRY_CODES, isValidCountryCode } from '../utils/countries.js';
 import { notifyUser } from '../services/notificationService.js';
@@ -552,7 +552,7 @@ export const getAdminUserOverview = async (req, res, next) => {
             totalReferralEarned: totals.totalReferralEarned || 0,
             todayEarningsCredited: (totals.todayInvestmentProfit || 0)
               + (totals.todayDirectReferral || 0) + (totals.todayPassiveReferral || 0),
-            withdrawableEarningsGross: withdrawalEligibility === 'ELIGIBLE'
+            withdrawableEarningsGross: withdrawalEligibility === 'ELIGIBLE' && walletTotal >= MINIMUM_WITHDRAWAL_AMOUNT
               ? user.profitBalance + user.referralBalance : 0,
             monthlyProfit: getMonthlyProfitForecast({
               mainBalance: user.mainBalance, profitBalance: user.profitBalance, hasWallet: user.hasWallet,
@@ -561,7 +561,7 @@ export const getAdminUserOverview = async (req, res, next) => {
             }),
             mainBalance: user.mainBalance,
             walletTotal,
-            requestableGross: withdrawalEligibility === 'ELIGIBLE' ? Math.max(0, walletTotal) : 0,
+            requestableGross: withdrawalEligibility === 'ELIGIBLE' && walletTotal >= MINIMUM_WITHDRAWAL_AMOUNT ? walletTotal : 0,
             withdrawalEligibility,
             status: user.status,
             remainingToMinThreshold: Math.max(0, Number((minimum - user.mainBalance).toFixed(2))),
@@ -715,7 +715,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
     else if (!balancesValid) withdrawalEligibility = 'BALANCE_UNAVAILABLE';
     else if (!eligibility.canWithdraw) withdrawalEligibility = 'PROFIT_LOCKED';
     const walletTotal = balancesValid ? wallet.mainBalance + wallet.profitBalance + wallet.referralBalance : null;
-    const requestableGross = balancesValid ? (withdrawalEligibility === 'ELIGIBLE' ? walletTotal : 0) : null;
+    const requestableGross = balancesValid ? (withdrawalEligibility === 'ELIGIBLE' && walletTotal >= MINIMUM_WITHDRAWAL_AMOUNT ? walletTotal : 0) : null;
     const estimatedFee = requestableGross === null ? null : Number((requestableGross * WITHDRAWAL_FEE_PERCENTAGE).toFixed(2));
     const investmentForecast = getMonthlyProfitForecast({
       mainBalance: wallet?.mainBalance, profitBalance: wallet?.profitBalance, hasWallet: Boolean(wallet),
@@ -750,7 +750,7 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
           withdrawal: {
             eligibility: withdrawalEligibility,
             requestableGross,
-            withdrawableEarningsGross: withdrawalEligibility === 'ELIGIBLE' && balancesValid
+            withdrawableEarningsGross: withdrawalEligibility === 'ELIGIBLE' && balancesValid && walletTotal >= MINIMUM_WITHDRAWAL_AMOUNT
               ? wallet.profitBalance + wallet.referralBalance : balancesValid ? 0 : null,
             estimatedFee,
             estimatedNet: requestableGross === null ? null : Number((requestableGross - estimatedFee).toFixed(2)),

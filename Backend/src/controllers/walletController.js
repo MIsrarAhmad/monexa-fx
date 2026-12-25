@@ -1,7 +1,7 @@
 import Wallet from '../models/Wallet.js';
 import User from '../models/User.js';
 import Transaction from '../models/Transaction.js';
-import { WITHDRAWAL_FEE_PERCENTAGE } from '../config/constants.js';
+import { MINIMUM_WITHDRAWAL_AMOUNT, WITHDRAWAL_FEE_PERCENTAGE } from '../config/constants.js';
 import { getMinimumDepositForBalance } from '../utils/depositRules.js';
 import { expireWithdrawalGracePeriod, getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { getEffectivePlan, getPlanMinimumInvestment, getPlanWithdrawalTarget } from '../utils/investmentPlanRules.js';
@@ -116,6 +116,7 @@ export const getWithdrawalInfo = async (req, res, next) => {
         referralBalance: wallet.referralBalance,
         trc20Address: wallet.trc20Address,
         withdrawalRules: {
+          minimumWithdrawalAmount: MINIMUM_WITHDRAWAL_AMOUNT,
           hasUsedGracePeriod: user.hasUsedGracePeriod || priorWithdrawalCount > 0,
           profitLockTarget: plan === 'PENDING' ? null : getPlanWithdrawalTarget(plan),
           ...eligibility,

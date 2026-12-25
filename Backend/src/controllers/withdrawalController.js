@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import Transaction from '../models/Transaction.js';
 import {
   MINIMUM_INITIAL_DEPOSIT,
+  MINIMUM_WITHDRAWAL_AMOUNT,
   WITHDRAWAL_LOCK_PROFIT_TARGET,
   WITHDRAWAL_FEE_PERCENTAGE,
 } from '../config/constants.js';
@@ -31,6 +32,9 @@ export const requestWithdrawal = async (req, res, next) => {
     const withdrawAmount = Number(amount);
     if (!Number.isFinite(withdrawAmount) || withdrawAmount <= 0) {
       return res.status(400).json({ success: false, error: 'Please specify a valid withdrawal amount.' });
+    }
+    if (withdrawAmount < MINIMUM_WITHDRAWAL_AMOUNT) {
+      return res.status(400).json({ success: false, error: `Minimum withdrawal request is $${MINIMUM_WITHDRAWAL_AMOUNT} USDT before fees.` });
     }
 
     if (payoutMethod !== 'TRC20') {
@@ -157,7 +161,7 @@ export const requestWithdrawal = async (req, res, next) => {
         userId: req.user._id,
         type: 'YIELD_PAUSED',
         title: 'Profit paused while withdrawal is pending',
-        message: `Your reserved withdrawal brought principal below $300. Profit is paused. Add $${shortfall.toFixed(2)} USDT to reach $300 and restart the 24-hour activation, or withdraw the remaining balance when eligible. Rejected requests restore reserved funds.`,
+        message: `Your reserved withdrawal brought principal below $300. Profit is paused. Add $${shortfall.toFixed(2)} USDT to reach $300 and restart the 24-hour activation. Withdrawals remain subject to eligibility and the $${MINIMUM_WITHDRAWAL_AMOUNT} minimum. Rejected requests restore reserved funds.`,
         url: '/dashboard',
       });
     }

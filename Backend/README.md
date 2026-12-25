@@ -156,6 +156,11 @@ correction controls in the frontend. The optional
 `MONEXA_TEST_MONGO_URI` pointing to a local replica set and database named
 `monexa_admin_test`; without it, that test is skipped.
 
+Withdrawal requests for both plans must be at least $10 gross, before the
+20% fee. This minimum applies during the initial grace period as well; existing
+pending requests are unaffected. A balance below $10 cannot be requested until
+the total available balance reaches the minimum.
+
 For withdrawals submitted under the current policy, an approved request of at
 least $50 made when the $50 unwithdrawn profit and referral target is met
 permanently removes that target for later requests. Pending and rejected
