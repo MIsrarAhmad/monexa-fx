@@ -1,20 +1,23 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axiosInstance from '../../api/axiosInstance';
 
 const errorMessage = (error) => error.response?.data?.error
   || 'The result could not be confirmed. Retry the same action before making another change.';
 
-export const ProfitControlPanel = () => {
+export const ProfitControlPanel = ({ active = true }) => {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [attempt, setAttempt] = useState(null);
   const [error, setError] = useState('');
   const { data: control, isLoading, isError, refetch } = useQuery({
     queryKey: ['profit-control'],
     queryFn: async () => (await axiosInstance.get('/admin/profit-control')).data.data,
-    refetchInterval: 15000,
+    enabled: active,
+    refetchInterval: active ? 15000 : false,
   });
   const update = useMutation({
     mutationFn: async (payload) => (await axiosInstance.put('/admin/profit-control', payload)).data,
@@ -25,6 +28,7 @@ export const ProfitControlPanel = () => {
       setAttempt(null);
       setError('');
       setDialogOpen(false);
+      setSubject('');
       setMessage('');
       if (response.data.dispatchId) window.alert('Profit paused. The email has been queued; check announcement history for delivery status.');
     },
@@ -34,7 +38,7 @@ export const ProfitControlPanel = () => {
     },
   });
   const submit = (paused) => {
-    const payload = attempt || { requestId: crypto.randomUUID(), paused, ...(paused ? { message: message.trim() } : {}) };
+    const payload = attempt || { requestId: crypto.randomUUID(), paused, ...(paused ? { subject: subject.trim(), message: message.trim() } : {}) };
     setAttempt(payload);
     update.mutate(payload);
   };
@@ -64,22 +68,25 @@ export const ProfitControlPanel = () => {
         </div>
       )}
       {error && !dialogOpen && <p role="alert" className="mt-3 text-xs text-rose-300">{error} {attempt && <button type="button" onClick={() => submit(attempt.paused)} className="underline">Retry</button>}</p>}
-      {dialogOpen && (
+      {dialogOpen && createPortal(
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="profit-pause-title" className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-[#0b1322] p-5">
+          <div role="dialog" aria-modal="true" aria-labelledby="profit-pause-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-[#0b1322] p-5">
             <h2 id="profit-pause-title" className="text-lg font-bold text-white">Stop all profit and email users</h2>
-            <p className="mt-2 text-xs leading-5 text-slate-400">Write the complete message below. Emails are queued for registered users; SMTP acceptance does not guarantee delivery. Maximum 131,072 characters and 256 KB per request.</p>
+            <p className="mt-2 text-xs leading-5 text-slate-400">Write the subject and complete message below. Emails are queued for registered users; SMTP acceptance does not guarantee delivery. Subject: 3–100 characters. Message: 5–131,072 characters. Maximum 256 KB per request.</p>
+            <label htmlFor="profit-pause-subject" className="mt-4 block text-xs font-bold text-slate-300">Email subject</label>
+            <input id="profit-pause-subject" type="text" maxLength={100} value={subject} onChange={(event) => setSubject(event.target.value)} disabled={Boolean(attempt) || update.isPending} className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-white" />
             <label htmlFor="profit-pause-message" className="mt-4 block text-xs font-bold text-slate-300">Email message</label>
             <textarea id="profit-pause-message" value={message} onChange={(event) => setMessage(event.target.value)} disabled={Boolean(attempt) || update.isPending} rows={10} className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-white" />
             {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" disabled={update.isPending || Boolean(attempt)} onClick={() => { setDialogOpen(false); setError(''); }} className="rounded-lg border border-slate-600 px-4 py-2 text-xs text-slate-200 disabled:opacity-50">Cancel</button>
-              <button type="button" disabled={update.isPending || (!attempt && (message.trim().length < 5 || message.length > 131072))} onClick={() => submit(true)} className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+              <button type="button" disabled={update.isPending || (!attempt && (subject.trim().length < 3 || message.trim().length < 5 || message.length > 131072))} onClick={() => submit(true)} className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
                 {update.isPending ? 'Saving...' : attempt ? 'Retry same request' : 'Confirm stop and queue email'}
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );

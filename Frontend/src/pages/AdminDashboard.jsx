@@ -225,7 +225,7 @@ const AdminDashboard = () => {
   const { isMaintenanceMode, toggleMaintenanceMode } = useSystemStore();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'kyc', 'deposits', 'withdrawals', 'users', 'profile'
+  const [activeTab, setActiveTab] = useState('overview');
   const [toastMsg, setToastMsg] = useState('');
   const [processingId, setProcessingId] = useState(null);
   const [announcementTitle, setAnnouncementTitle] = useState('');
@@ -664,6 +664,10 @@ const AdminDashboard = () => {
             </div>
           </div>
 
+          <div hidden={activeTab !== 'profit-control'}>
+            <ProfitControlPanel active={activeTab === 'profit-control'} />
+          </div>
+
           {activeTab === 'plans' && (
             <section className="space-y-5" aria-labelledby="plan-report-title">
               <div>
@@ -740,7 +744,6 @@ const AdminDashboard = () => {
           {/* TAB 1: EXECUTIVE OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              <ProfitControlPanel />
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard
                   title="Total Registered Users"

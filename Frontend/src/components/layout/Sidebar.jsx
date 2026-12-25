@@ -20,6 +20,7 @@ import {
   Wallet,
   Megaphone,
   Newspaper,
+  CirclePause,
 } from 'lucide-react';
 import axiosInstance from '../../api/axiosInstance';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -209,6 +210,16 @@ const Sidebar = memo(
                 <div className="flex items-center gap-3">
                   <ShieldCheck className="w-5 h-5 text-purple-400" />
                   <span>Executive Overview</span>
+                </div>
+              </button>
+
+              <button
+                onClick={() => handleAdminTabClick('profit-control')}
+                className={activeTab === 'profit-control' ? activeClass : inactiveClass}
+              >
+                <div className="flex items-center gap-3">
+                  <CirclePause className="w-5 h-5 text-amber-400" />
+                  <span>Profit Control</span>
                 </div>
               </button>
 
