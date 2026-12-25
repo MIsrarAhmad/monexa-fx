@@ -27,16 +27,6 @@ const NewsPage = () => {
     queryFn: async () => (await axiosInstance.get('/user/market-news')).data.data,
     refetchInterval: 300000,
   });
-  const status = useQuery({
-    queryKey: ['market-status'],
-    queryFn: async () => (await axiosInstance.get('/user/market-status')).data.data,
-    refetchInterval: 60000,
-  });
-  const exchanges = useQuery({
-    queryKey: ['exchange-status'],
-    queryFn: async () => (await axiosInstance.get('/user/exchange-status')).data.data,
-    refetchInterval: 60000,
-  });
   return (
     <div className="min-h-screen bg-[#060a12] pb-20 text-slate-100 md:pb-6">
       <Navbar isMobileSidebarOpen={sidebarOpen} onMobileSidebarToggle={() => setSidebarOpen((open) => !open)} />
@@ -45,7 +35,7 @@ const NewsPage = () => {
         <main className="min-w-0 flex-1 space-y-6">
           <div>
             <h1 className="text-xl font-bold text-white">Trading News</h1>
-            <p className="mt-1 text-sm text-slate-400">Market headlines, selected prices and exchange status.</p>
+            <p className="mt-1 text-sm text-slate-400">Market headlines and selected prices.</p>
           </div>
           <MarketOverviewWidget />
           <section className="neon-card rounded-2xl p-5">
@@ -63,37 +53,6 @@ const NewsPage = () => {
             <p className="mt-3 text-xs text-slate-500">
               <a className="underline" href="https://www.tradingview.com/news/" target="_blank" rel="noopener noreferrer">Open TradingView news</a> if the widget is unavailable.
             </p>
-          </section>
-          <section className="neon-card rounded-2xl p-5">
-            <h2 className="font-bold text-white">Exchange opening and closing times</h2>
-            <p className="mt-1 text-xs text-slate-400">Selected venues only; times use your device time zone. Different exchanges and instruments may follow different schedules.</p>
-            {exchanges.isLoading ? <p className="mt-3 text-sm text-slate-400">Loading exchange status...</p>
-              : exchanges.isError ? <p role="alert" className="mt-3 text-sm text-rose-300">Exact exchange opening times are unavailable. <button type="button" className="underline" onClick={() => exchanges.refetch()}>Retry</button></p>
-                : <div className="mt-4 grid gap-2 sm:grid-cols-2">{exchanges.data.venues.map((venue) => (
-                  <div key={venue.id} className="rounded-xl border border-slate-800 p-3 text-xs">
-                    <p className="font-bold text-white">{venue.exchange}{venue.market ? ` · ${venue.market}` : ''}</p>
-                    <p className="mt-1 text-slate-300">{venue.status}</p>
-                    <p className="mt-1 text-slate-300">{venue.nextBell
-                      ? `Next ${venue.status === 'Closed' ? 'opening' : 'closing'}: ${new Date(venue.nextBell).toLocaleString()}`
-                      : 'Next opening or closing time unavailable'}</p>
-                    {venue.reason && <p className="mt-1 text-slate-400">{venue.reason}</p>}
-                  </div>
-                ))}</div>}
-            <p className="mt-3 text-xs text-slate-500">Source: <a className="underline" href="https://www.tradinghours.com/" target="_blank" rel="noopener noreferrer">TradingHours.com</a>{exchanges.data ? ` · Updated ${new Date(exchanges.data.updatedAt).toLocaleString()}` : ''}</p>
-          </section>
-          <section className="neon-card rounded-2xl p-5">
-            <h2 className="font-bold text-white">Market status</h2>
-            <p className="mt-1 text-xs text-slate-400">Regular hours are in each market’s local time. They are not a guaranteed next opening time; holidays and special sessions may differ.</p>
-            {status.isLoading ? <p className="mt-3 text-sm text-slate-400">Loading market status...</p>
-              : status.isError ? <p role="alert" className="mt-3 text-sm text-rose-300">Market status is unavailable. <button type="button" className="underline" onClick={() => status.refetch()}>Retry</button></p>
-                : <div className="mt-4 grid gap-2 sm:grid-cols-2">{status.data.markets.map((market, index) => (
-                  <div key={`${market.market_type}-${market.region}-${index}`} className="rounded-xl border border-slate-800 p-3 text-xs">
-                    <p className="font-bold text-white">{market.market_type} · {market.region}</p>
-                    <p className="mt-1 text-slate-300">{market.current_status} · Regular hours {market.local_open}–{market.local_close}</p>
-                    {market.notes && <p className="mt-1 text-slate-400">{market.notes}</p>}
-                  </div>
-                ))}</div>}
-            {status.data && <p className="mt-3 text-xs text-slate-500">Source: Alpha Vantage · Updated {new Date(status.data.updatedAt).toLocaleString()}</p>}
           </section>
           <section className="neon-card rounded-2xl p-5">
             <h2 className="font-bold text-white">Official market announcements</h2>
