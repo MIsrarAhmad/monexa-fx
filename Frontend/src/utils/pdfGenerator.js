@@ -31,7 +31,7 @@ export const generateTransactionPDF = (transactions, userName = 'Investor') => {
   const tableRows = transactions.map((tx) => [
     new Date(tx.createdAt).toLocaleDateString(),
     tx.type === 'PLAN_CONVERSION' ? 'PLAN CONVERSION (profit moved)' : tx.type.replace(/_/g, ' '),
-    `$${(tx.amount || 0).toFixed(2)} USDT`,
+    `$${(tx.amount || 0).toFixed(2)} USDT${tx.type === 'DEPOSIT' && tx.depositExtraCredit > 0 ? ` + $${tx.depositExtraCredit.toFixed(2)} extra credit` : ''}`,
     tx.type === 'PLAN_CONVERSION' ? 'N/A' : `$${(tx.feeDeducted || 0).toFixed(2)} USDT`,
     tx.status,
     tx.txHash ? `${tx.txHash.substring(0, 10)}...` : 'N/A',
@@ -102,6 +102,7 @@ export const generateReceiptPDF = (tx, userName = 'Investor') => {
         ['Platform Fee:', `$${(tx.feeDeducted || 0).toFixed(2)} USDT`],
         ['Net Amount:', `$${((tx.amount || 0) - (tx.feeDeducted || 0)).toFixed(2)} USDT`],
       ]),
+    ...(tx.type === 'DEPOSIT' && tx.depositExtraCredit > 0 ? [['Extra investment credit:', `$${tx.depositExtraCredit.toFixed(2)} USDT`]] : []),
     ['Status:', tx.status || 'PENDING'],
     ['Blockchain / Tx Hash:', tx.txHash || 'Off-chain Ledger'],
   ];

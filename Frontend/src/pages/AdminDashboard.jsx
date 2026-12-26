@@ -443,10 +443,11 @@ const AdminDashboard = () => {
 
   // Deposit Action Mutation
   const depositActionMutation = useMutation({
-    mutationFn: async ({ id, action, correctedAmount, correctionReason }) => {
+    mutationFn: async ({ id, action, correctedAmount, correctionReason, extraCredit }) => {
       setProcessingId(id);
       const res = await axiosInstance.put(`/admin/deposits/${id}/action`, {
         action, ...(correctedAmount !== undefined ? { correctedAmount, correctionReason } : {}),
+        ...(extraCredit !== undefined ? { extraCredit } : {}),
       });
       return res.data;
     },
@@ -990,12 +991,14 @@ const AdminDashboard = () => {
                                       {transaction.originalSubmittedAmount != null && (
                                         <div className="mt-1 text-[10px] font-normal text-amber-300">Submitted {formatUsdt(transaction.originalSubmittedAmount)} · corrected</div>
                                       )}
+                                      {transaction.depositExtraCredit > 0 && <div className="mt-1 text-[10px] font-normal text-cyan-300">Extra investment credit {formatUsdt(transaction.depositExtraCredit)}</div>}
                                     </td>
                                     <td className="px-3 py-3 text-slate-300">{['DAILY_YIELD', 'REFERRAL_DIRECT_BONUS', 'REFERRAL_DAILY_PASSIVE'].includes(transaction.type) ? 'RECORDED CREDIT' : transaction.status}</td>
                                     <td className="max-w-sm px-3 py-3 text-slate-400">
                                       {transaction.description || transaction.paymentMethod || '—'}
                                       {transaction.depositCorrectionReason && <div className="mt-1 text-amber-300">Correction: {transaction.depositCorrectionReason}</div>}
                                       {transaction.depositCorrectedAt && <div className="mt-1 text-[10px] text-slate-500">Reviewed {new Date(transaction.depositCorrectedAt).toLocaleString()} · {transaction.depositCorrectedBy?.name || 'Admin unavailable'}</div>}
+                                      {transaction.depositExtraCreditAt && <div className="mt-1 text-[10px] text-slate-500">Extra credit by {transaction.depositExtraCreditBy?.name || 'Admin unavailable'} · {new Date(transaction.depositExtraCreditAt).toLocaleString()}</div>}
                                       {transaction.type === 'PLAN_CONVERSION' && (
                                         <div className="mt-1 text-cyan-300">
                                           Investment {formatUsdt(transaction.conversionMainBefore)} → {formatUsdt(transaction.conversionMainAfter)} · Profit {formatUsdt(transaction.conversionProfitBefore)} → {formatUsdt(transaction.conversionProfitAfter)}
@@ -1362,7 +1365,11 @@ const AdminDashboard = () => {
                         const amountValid = /^\d+(?:\.\d{1,2})?$/.test(amountText) && Number(amountText) > 0 && Number.isSafeInteger(Math.round(Number(amountText) * 100));
                         const changed = amountValid && Number(amountText) !== d.amount;
                         const reason = edit.reason || '';
-                        const canApprove = amountValid && (!changed || (reason.trim().length >= 10 && reason.trim().length <= 300));
+                        const extraText = edit.extra ?? '';
+                        const extraValid = extraText === '' || (/^\d+(?:\.\d{1,2})?$/.test(extraText) && Number.isSafeInteger(Math.round(Number(extraText) * 100)));
+                        const extra = extraText === '' ? 0 : Number(extraText);
+                        const total = Number(amountText) + extra;
+                        const canApprove = amountValid && extraValid && Number.isSafeInteger(Math.round(total * 100)) && (!changed || (reason.trim().length >= 10 && reason.trim().length <= 300));
                         return (
                           <div key={d._id} className="p-4 bg-slate-900/60 rounded-xl border border-slate-800 text-xs space-y-3">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-800 pb-3">
@@ -1454,6 +1461,20 @@ const AdminDashboard = () => {
                               </div>
                             )}
 
+                            {d.reviewCapabilities?.extraCredit && (
+                              <div className="rounded-xl border border-cyan-900/50 bg-cyan-950/10 p-4">
+                                <label htmlFor={`deposit-extra-${d._id}`} className="block font-semibold text-cyan-200">Extra investment credit (USDT, optional)</label>
+                                <p className="mt-1 text-slate-400">Added to investment balance separately from the verified deposit. The user will be notified.</p>
+                                <input
+                                  id={`deposit-extra-${d._id}`} type="number" min="0" step="0.01" value={extraText}
+                                  onChange={(event) => setDepositEdits((current) => ({ ...current, [d._id]: { ...current[d._id], extra: event.target.value } }))}
+                                  className="mt-2 w-full max-w-xs rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                                  placeholder="0.00"
+                                />
+                                {!extraValid && <p role="alert" className="mt-1 text-rose-300">Enter a non-negative amount with at most two decimal places.</p>}
+                              </div>
+                            )}
+
                             <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
                               <button
                                 disabled={isProcessingThis}
@@ -1467,12 +1488,12 @@ const AdminDashboard = () => {
                                 disabled={isProcessingThis || !canApprove}
                                 onClick={() => {
                                   const verified = Number(amountText);
-                                  if (!window.confirm(`Approve this deposit? Submitted: ${formatUsdt(d.amount)}. Credit: ${formatUsdt(verified)}.`)) return;
-                                  depositActionMutation.mutate({ id: d._id, action: 'APPROVE', ...(changed ? { correctedAmount: amountText, correctionReason: reason } : {}) });
+                                  if (!window.confirm(`Approve this deposit? Submitted: ${formatUsdt(d.amount)}. Verified deposit: ${formatUsdt(verified)}. Extra credit: ${formatUsdt(extra)}. Total investment credit: ${formatUsdt(total)}.`)) return;
+                                  depositActionMutation.mutate({ id: d._id, action: 'APPROVE', ...(changed ? { correctedAmount: amountText, correctionReason: reason } : {}), ...(extra > 0 ? { extraCredit: extraText } : {}) });
                                 }}
                                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 transition text-xs disabled:opacity-40 shadow-lg shadow-emerald-950/50"
                               >
-                                <Check className="w-4 h-4" /> Approve & Credit {amountValid ? formatUsdt(Number(amountText)) : '—'}
+                                <Check className="w-4 h-4" /> Approve & Credit {canApprove ? formatUsdt(total) : '—'}
                               </button>
                             </div>
                           </div>

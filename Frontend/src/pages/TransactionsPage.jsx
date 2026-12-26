@@ -162,6 +162,7 @@ const TransactionsPage = () => {
                         </td>
                         <td className="py-3 px-3 font-bold text-slate-200">
                           ${(tx.amount || 0).toFixed(2)} USDT
+                          {tx.type === 'DEPOSIT' && tx.depositExtraCredit > 0 && <div className="mt-1 text-cyan-300">Extra investment credit: ${tx.depositExtraCredit.toFixed(2)} USDT</div>}
                         </td>
                         <td className="py-3 px-3 text-slate-400">
                           {tx.type === 'PLAN_CONVERSION' ? 'N/A' : `$${(tx.feeDeducted || 0).toFixed(2)} USDT`}
