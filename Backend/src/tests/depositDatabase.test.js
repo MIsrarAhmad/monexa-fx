@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Wallet from '../models/Wallet.js';
 import Transaction from '../models/Transaction.js';
+import Notification from '../models/Notification.js';
 import { resolveDeposit } from '../services/depositResolution.js';
 import { getAdminUserOverview, getAdminUserFinancialLedger, getPendingDeposits, getPendingWithdrawals } from '../controllers/adminController.js';
 
@@ -21,6 +22,7 @@ test('deposit review is atomic and queue context reflects actual history', { ski
   const ids = [];
   t.after(async () => {
     await Transaction.deleteMany({ user: { $in: ids } });
+    await Notification.deleteMany({ user: { $in: ids } });
     await Wallet.deleteMany({ user: { $in: ids } });
     await User.deleteMany({ _id: { $in: ids } });
     await mongoose.disconnect();
@@ -42,7 +44,7 @@ test('deposit review is atomic and queue context reflects actual history', { ski
   const reviewerId = firstUser._id;
   const review = (amount) => resolveDeposit({
     transactionId: deposit._id, action: 'APPROVE', correctedAmount: amount,
-    correctionReason: 'Receipt verified by admin', reviewerId,
+    correctionReason: 'Receipt verified by admin', reviewerId, extraCredit: '10',
   });
   const attempts = await Promise.allSettled([review('300'), review('250')]);
   assert.equal(attempts.filter((attempt) => attempt.status === 'fulfilled').length, 1);
@@ -52,7 +54,12 @@ test('deposit review is atomic and queue context reflects actual history', { ski
   assert.equal(saved.status, 'COMPLETED');
   assert.equal(saved.originalSubmittedAmount, 3000);
   assert.ok([250, 300].includes(saved.amount));
-  assert.equal(wallet.mainBalance, saved.amount);
+  assert.equal(wallet.mainBalance, saved.amount + 10);
+  assert.equal(saved.depositExtraCredit, 10);
+  assert.equal(String(saved.depositExtraCreditBy), String(reviewerId));
+  const notices = await Notification.find({ user: firstUser._id }).lean();
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].message, /\$10\.00 USDT extra credit/);
 
   const gatewayUser = await createUser();
   await Wallet.create({ user: gatewayUser._id, mainBalance: 0 });
@@ -79,11 +86,12 @@ test('deposit review is atomic and queue context reflects actual history', { ski
     if (String(this._id) === String(rollbackDeposit._id)) throw new Error('injected transaction write failure');
     return originalSave.apply(this, args);
   });
-  await assert.rejects(resolveDeposit({ transactionId: rollbackDeposit._id, action: 'APPROVE' }), /injected transaction write failure/);
+  await assert.rejects(resolveDeposit({ transactionId: rollbackDeposit._id, action: 'APPROVE', reviewerId, extraCredit: '10' }), /injected transaction write failure/);
   save.mock.restore();
   assert.equal((await Wallet.findOne({ user: rollbackUser._id }).lean()).mainBalance, 0);
   assert.equal((await Transaction.findById(rollbackDeposit._id).lean()).status, 'PENDING');
   assert.equal((await User.findById(rollbackUser._id).lean()).firstDepositAt, null);
+  assert.equal(await Notification.countDocuments({ user: rollbackUser._id }), 0);
 
   const historyUser = await createUser();
   await Wallet.create({ user: historyUser._id, mainBalance: 250 });
@@ -124,6 +132,8 @@ test('deposit review is atomic and queue context reflects actual history', { ski
   await getAdminUserFinancialLedger({ params: { userId: String(firstUser._id) }, query: { type: 'DEPOSIT' } }, reviewedLedger, (error) => { throw error; });
   assert.equal(reviewedLedger.body.data.transactions[0].originalSubmittedAmount, 3000);
   assert.equal(reviewedLedger.body.data.transactions[0].depositCorrectedBy.name, 'Test User');
+  assert.equal(reviewedLedger.body.data.transactions[0].depositExtraCredit, 10);
+  assert.equal(reviewedLedger.body.data.transactions[0].depositExtraCreditBy.name, 'Test User');
 
   await User.updateOne({ _id: historyUser._id }, { $set: { country: 'PK' } });
   await User.collection.updateOne({ _id: firstUser._id }, { $set: { country: 'ZZ' } });

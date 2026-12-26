@@ -26,6 +26,10 @@ export const transactionEmailTemplate = (name, transaction, event) => {
     ['Status', event === 'requested' ? 'PENDING REVIEW' : event === 'rejected' ? 'REJECTED' : 'COMPLETED'],
     [withdrawal ? 'Requested amount' : 'Deposit amount', `$${money(transaction.amount)} USDT`],
   ];
+  if (!withdrawal && event === 'completed' && transaction.depositExtraCredit > 0) {
+    rows.push(['Admin extra credit', `$${money(transaction.depositExtraCredit)} USDT`]);
+    rows.push(['Total investment credit', `$${money(transaction.amount + transaction.depositExtraCredit)} USDT`]);
+  }
   if (withdrawal) {
     const feeMatchesCurrentRate = Number(transaction.feeDeducted) === Number((transaction.amount * WITHDRAWAL_FEE_PERCENTAGE).toFixed(2));
     const rate = feeMatchesCurrentRate ? ` (${WITHDRAWAL_FEE_PERCENTAGE * 100}%)` : '';

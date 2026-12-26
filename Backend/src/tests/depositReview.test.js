@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import Transaction from '../models/Transaction.js';
 import Wallet from '../models/Wallet.js';
 import User from '../models/User.js';
+import Notification from '../models/Notification.js';
 import { DepositResolutionError, resolveDeposit } from '../services/depositResolution.js';
 import { getPendingDeposits } from '../controllers/adminController.js';
 
@@ -59,6 +60,51 @@ test('a verified correction below the minimum credits funds without starting yie
   assert.equal(wallet.nextYieldAt, undefined);
 });
 
+test('admin extra credit is separate from the deposit and creates an atomic notification', async (t) => {
+  const { transaction, wallet } = setup(t, { transaction: { amount: 300 }, wallet: { mainBalance: 0.1 } });
+  const notification = t.mock.method(Notification, 'create', async ([value], options) => {
+    assert.ok(options.session);
+    return [value];
+  });
+  const result = await resolveDeposit({ transactionId: transaction._id, action: 'APPROVE', reviewerId, extraCredit: '10.05' });
+  assert.equal(transaction.amount, 300);
+  assert.equal(transaction.depositExtraCredit, 10.05);
+  assert.equal(transaction.depositExtraCreditBy, reviewerId);
+  assert.ok(transaction.depositExtraCreditAt instanceof Date);
+  assert.equal(wallet.mainBalance, 310.15);
+  assert.equal(result.totalCredit, 310.05);
+  assert.match(notification.mock.calls[0].arguments[0][0].message, /\$300\.00.*\$10\.05.*\$310\.05/);
+});
+
+test('zero extra credit uses the normal approval path', async (t) => {
+  const { transaction, wallet } = setup(t, { transaction: { amount: 300 } });
+  const notification = t.mock.method(Notification, 'create', async () => { throw new Error('Unexpected extra-credit notification'); });
+  const result = await resolveDeposit({ transactionId: transaction._id, action: 'APPROVE', reviewerId, extraCredit: '0.00' });
+  assert.equal(wallet.mainBalance, 300);
+  assert.equal(result.totalCredit, 300);
+  assert.equal(result.notification, undefined);
+  assert.equal(notification.mock.callCount(), 0);
+});
+
+test('invalid extra credit and extra credit on rejection or gateway are refused', async (t) => {
+  const { transaction, wallet } = setup(t);
+  for (const extraCredit of ['-1', '1.001', 'Infinity', '', {}, '90071992547410']) {
+    await assert.rejects(resolveDeposit({ transactionId: transaction._id, action: 'APPROVE', reviewerId, extraCredit }), DepositResolutionError);
+  }
+  await assert.rejects(resolveDeposit({ transactionId: transaction._id, action: 'REJECT', reviewerId, extraCredit: '10' }), DepositResolutionError);
+  await assert.rejects(resolveDeposit({ transactionId: transaction._id, action: 'APPROVE', gatewayAmount: 300, reviewerId, extraCredit: '10' }), DepositResolutionError);
+  await assert.rejects(resolveDeposit({ transactionId: transaction._id, action: 'APPROVE', extraCredit: '10' }), DepositResolutionError);
+  assert.equal(wallet.mainBalance, 0);
+});
+
+test('extra credit is refused when it cannot be represented without rounding', async (t) => {
+  const { transaction, wallet } = setup(t, { transaction: { amount: 300 }, wallet: { mainBalance: 90071992547000 } });
+  await assert.rejects(resolveDeposit({
+    transactionId: transaction._id, action: 'APPROVE', reviewerId, extraCredit: '0.01',
+  }), /supported balance precision/);
+  assert.equal(wallet.mainBalance, 90071992547000);
+});
+
 test('invalid correction, missing proof, or a previously resolved request cannot credit funds', async (t) => {
   const { transaction, wallet } = setup(t);
   const run = (changes = {}) => resolveDeposit({
@@ -90,6 +136,7 @@ test('pending deposit context reports ordinal and earlier statuses without inven
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.data[0].queueContext, { requestNumber: 3, earlierCompleted: 1, earlierRejected: 1 });
   assert.equal(res.body.data[0].reviewCapabilities.correctAmount, true);
+  assert.equal(res.body.data[0].reviewCapabilities.extraCredit, true);
   assert.equal(res.body.data[0].principalAtSubmission, undefined);
   assert.ok(aggregate.mock.calls[0].arguments[0].some((stage) => stage.$lookup));
 });

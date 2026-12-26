@@ -55,6 +55,15 @@ administrator's status and does not independently confirm an on-chain transfer.
 Transaction emails are best-effort: delivery failures are logged and do not
 roll back transactions, and there is no automatic delivery retry queue.
 
+When approving a pending deposit, admins may optionally add extra investment
+credit. The verified deposit amount remains separate from the extra credit in
+transaction records and deposit totals; both increase the investment balance
+and follow its existing profit and eligibility rules. The credit and in-app
+notification are saved atomically with the approval. Push and email delivery
+are best-effort. Amounts use the application's numeric precision limits.
+Deploy the backend before the frontend; older servers do not expose the extra
+credit control.
+
 New users select a Micro or Macro investment plan; existing users without a
 stored plan are treated as Macro. Micro starts with $100–$200 principal,
 earns $1 per complete $100 of principal and retained investment profit per

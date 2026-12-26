@@ -65,6 +65,18 @@ const setup = (t, { fail = false, delay } = {}) => {
   return messages;
 };
 
+test('completed deposit email separates the extra credit from the actual deposit', () => {
+  const { html } = transactionEmailTemplate('Jane', {
+    _id: 'deposit', type: 'DEPOSIT', amount: 300, depositExtraCredit: 10,
+  }, 'completed');
+  assert.match(html, /Deposit amount/);
+  assert.match(html, /\$300\.00 USDT/);
+  assert.match(html, /Admin extra credit/);
+  assert.match(html, /\$10\.00 USDT/);
+  assert.match(html, /Total investment credit/);
+  assert.match(html, /\$310\.00 USDT/);
+});
+
 test('transaction email escapes untrusted details and describes real withdrawal status and amounts', () => {
   const transaction = {
     _id: '<tx>', type: 'WITHDRAWAL_REQUEST', amount: 123.45,

@@ -2,9 +2,10 @@ import mongoose from 'mongoose';
 import Transaction from '../models/Transaction.js';
 import Wallet from '../models/Wallet.js';
 import User from '../models/User.js';
+import Notification from '../models/Notification.js';
 import { getMinimumDepositForBalance } from '../utils/depositRules.js';
 import { MINIMUM_INITIAL_DEPOSIT } from '../config/constants.js';
-import { addBalancesExactly, getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
+import { addBalancesExactly, decimalParts, getEffectivePlan, getPlanMinimumInvestment } from '../utils/investmentPlanRules.js';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -22,9 +23,30 @@ const validAmount = (value) => {
   return Number.isSafeInteger(Math.round(amount * 100)) && amount > 0 ? amount : null;
 };
 
+const isExactSum = (first, second, result) => {
+  const parts = [first, second, result].map(decimalParts);
+  const exponent = Math.min(...parts.map((part) => part.exponent));
+  const units = parts.map((part) => part.digits * 10n ** BigInt(part.exponent - exponent));
+  return units[0] + units[1] === units[2];
+};
+
 export const resolveDeposit = async ({
-  transactionId, merchantTradeNo, action, correctedAmount, correctionReason, reviewerId, gatewayAmount,
+  transactionId, merchantTradeNo, action, correctedAmount, correctionReason, reviewerId, gatewayAmount, extraCredit,
 }) => {
+  let bonus = 0;
+  if (extraCredit !== undefined) {
+    if (action !== 'APPROVE' || gatewayAmount !== undefined || !reviewerId) {
+      throw new DepositResolutionError(400, 'Extra credit is only available for admin deposit approvals.');
+    }
+    const text = typeof extraCredit === 'number' ? String(extraCredit) : extraCredit;
+    if (typeof text !== 'string' || !/^\d+(?:\.\d{1,2})?$/.test(text)) {
+      throw new DepositResolutionError(400, 'Enter a non-negative extra credit with at most two decimal places.');
+    }
+    if (Number(text) !== 0) {
+      bonus = validAmount(extraCredit);
+      if (bonus === null) throw new DepositResolutionError(400, 'Enter a non-negative extra credit with at most two decimal places.');
+    }
+  }
   const session = await mongoose.startSession();
   let result;
   try {
@@ -87,7 +109,16 @@ export const resolveDeposit = async ({
       }
 
       const previousBalance = wallet.mainBalance;
-      wallet.mainBalance = plan === 'MICRO' ? addBalancesExactly(wallet.mainBalance, amount) : wallet.mainBalance + amount;
+      const depositBalance = plan === 'MICRO' || bonus ? addBalancesExactly(wallet.mainBalance, amount) : wallet.mainBalance + amount;
+      const totalCredit = bonus ? addBalancesExactly(amount, bonus) : amount;
+      const newBalance = bonus ? addBalancesExactly(depositBalance, bonus) : depositBalance;
+      if (bonus && (![totalCredit, newBalance].every((value) => Number.isFinite(value) && value <= Number.MAX_SAFE_INTEGER / 100)
+        || !isExactSum(wallet.mainBalance, amount, depositBalance)
+        || !isExactSum(amount, bonus, totalCredit)
+        || !isExactSum(depositBalance, bonus, newBalance))) {
+        throw new DepositResolutionError(400, 'Extra credit would exceed the supported balance precision.');
+      }
+      wallet.mainBalance = newBalance;
       if (plan === 'MICRO' && previousBalance < MINIMUM_INITIAL_DEPOSIT && wallet.mainBalance >= MINIMUM_INITIAL_DEPOSIT) {
         user.referralQualifiedAt = new Date();
         await user.save({ session });
@@ -103,9 +134,22 @@ export const resolveDeposit = async ({
       }
       transaction.amount = amount;
       transaction.status = 'COMPLETED';
+      let notification;
+      if (bonus) {
+        transaction.depositExtraCredit = bonus;
+        transaction.depositExtraCreditBy = reviewerId;
+        transaction.depositExtraCreditAt = new Date();
+        [notification] = await Notification.create([{
+          user: transaction.user,
+          type: 'DEPOSIT_APPROVED',
+          title: 'Deposit and extra credit approved',
+          message: `Your $${amount.toFixed(2)} USDT deposit plus $${bonus.toFixed(2)} USDT extra credit was approved. Total credited: $${totalCredit.toFixed(2)} USDT.`,
+          url: '/transactions',
+        }], { session });
+      }
       await wallet.save({ session });
       await transaction.save({ session });
-      result = { transaction, user, updatedMainBalance: wallet.mainBalance };
+      result = { transaction, user, updatedMainBalance: wallet.mainBalance, notification, totalCredit };
     });
     return result;
   } finally {

@@ -11,7 +11,7 @@ import { getProfitResumeTime } from '../services/profitControl.js';
 import { MINIMUM_INITIAL_DEPOSIT, MINIMUM_WITHDRAWAL_AMOUNT, WITHDRAWAL_FEE_PERCENTAGE, WITHDRAWAL_LOCK_PROFIT_TARGET } from '../config/constants.js';
 import { generateRefCode } from '../utils/generateRefCode.js';
 import { COUNTRY_CODES, isValidCountryCode } from '../utils/countries.js';
-import { notifyUser } from '../services/notificationService.js';
+import { deliverNotificationPush, notifyUser } from '../services/notificationService.js';
 import { sendResolutionTransactionEmail } from '../utils/transactionEmail.js';
 import { getWithdrawalEligibility } from '../utils/withdrawalRules.js';
 import { DepositResolutionError, resolveDeposit } from '../services/depositResolution.js';
@@ -678,8 +678,8 @@ export const getAdminUserFinancialLedger = async (req, res, next) => {
       getUserFinancialTotals([user._id], currentMonthStart, now),
       Transaction.countDocuments(transactionFilter),
       Transaction.find(transactionFilter)
-        .select('type amount originalSubmittedAmount depositCorrectionReason depositCorrectedAt depositCorrectedBy deductionBy deductionReason deductionBalanceBefore deductionBalanceAfter conversionMainBefore conversionProfitBefore conversionMainAfter conversionProfitAfter netAmount feeDeducted status description txHash paymentMethod createdAt')
-        .populate('depositCorrectedBy deductionBy', 'name email')
+        .select('type amount originalSubmittedAmount depositCorrectionReason depositCorrectedAt depositCorrectedBy depositExtraCredit depositExtraCreditBy depositExtraCreditAt deductionBy deductionReason deductionBalanceBefore deductionBalanceAfter conversionMainBefore conversionProfitBefore conversionMainAfter conversionProfitAfter netAmount feeDeducted status description txHash paymentMethod createdAt')
+        .populate('depositCorrectedBy depositExtraCreditBy deductionBy', 'name email')
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * pageSize)
         .limit(pageSize)
@@ -989,6 +989,7 @@ const addQueueContext = async (transactions) => {
         earlierRejected: history?.rejected || 0,
       },
       reviewCapabilities: {
+        extraCredit: transaction.type === 'DEPOSIT',
         correctAmount: transaction.type === 'DEPOSIT'
           && !transaction.merchantTradeNo && transaction.paymentMethod === 'TRC20'
           && Boolean(transaction.paymentProofUrl),
@@ -1020,15 +1021,15 @@ export const getPendingDeposits = async (req, res, next) => {
 // @access  Private/Admin
 export const processDepositAction = async (req, res, next) => {
   try {
-    const { action, correctedAmount, correctionReason } = req.body;
+    const { action, correctedAmount, correctionReason, extraCredit } = req.body;
     const transactionId = req.params.id;
 
     if (!['APPROVE', 'REJECT'].includes(action)) {
       return res.status(400).json({ success: false, error: "Action must be 'APPROVE' or 'REJECT'" });
     }
 
-    const { transaction, user, updatedMainBalance } = await resolveDeposit({
-      transactionId, action, correctedAmount, correctionReason, reviewerId: req.user._id,
+    const { transaction, user, updatedMainBalance, notification, totalCredit } = await resolveDeposit({
+      transactionId, action, correctedAmount, correctionReason, extraCredit, reviewerId: req.user._id,
     });
     if (action === 'REJECT') {
       void sendResolutionTransactionEmail(transaction, 'rejected');
@@ -1048,17 +1049,21 @@ export const processDepositAction = async (req, res, next) => {
 
     const depositAmount = transaction.amount;
     void sendResolutionTransactionEmail(transaction, 'completed', user);
-    await notifyUser({
-      userId: transaction.user,
-      type: 'DEPOSIT_APPROVED',
-      title: 'Deposit credited successfully',
-      message: `$${depositAmount.toFixed(2)} USDT has been credited to your investment balance.`,
-      url: '/transactions',
-    });
+    if (notification) {
+      deliverNotificationPush(transaction.user, notification);
+    } else {
+      await notifyUser({
+        userId: transaction.user,
+        type: 'DEPOSIT_APPROVED',
+        title: 'Deposit credited successfully',
+        message: `$${depositAmount.toFixed(2)} USDT has been credited to your investment balance.`,
+        url: '/transactions',
+      });
+    }
 
     res.status(200).json({
       success: true,
-      message: `Deposit approved. Credited $${depositAmount} USDT to user main balance.`,
+      message: `Deposit approved. Credited $${totalCredit} USDT to user main balance.`,
       data: {
         transaction,
         updatedMainBalance,
